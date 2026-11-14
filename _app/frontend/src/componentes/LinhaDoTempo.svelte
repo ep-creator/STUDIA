@@ -1,15 +1,18 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { Sessao, SessaoProgresso } from '../api/tipos'
   import { dataCurta, focoDaSessao, isoDe } from '../apresentacao'
   import type { ItemLinha } from '../cronograma'
 
-  let { itens, hoje = new Date(), progresso = {}, onfeito, oneditar, hrefPraticar }: {
+  let { itens, hoje = new Date(), progresso = {}, onfeito, oneditar, hrefPraticar, editando = null, editor }: {
     itens: ItemLinha[]
     hoje?: Date
     progresso?: Record<number, SessaoProgresso>   // estado derivado no motor (o mesmo da tela Hoje)
     onfeito: (s: Sessao) => void
     oneditar: (s: Sessao) => void
     hrefPraticar?: (s: Sessao) => string          // Praticar dentro da sessão (só para sessão com questões)
+    editando?: number | null                       // a sessão em edição: o editor aparece logo abaixo da linha dela
+    editor?: Snippet<[Sessao]>
   } = $props()
 
   const ROTULO: Record<string, string> = {
@@ -39,13 +42,14 @@
         {:else if p && p.total > 0}<span class="selo-parcial" title="questões feitas / questões da sessão">{p.trabalhadas}/{p.total}</span>{/if}
         {#if hrefPraticar && p?.estado === 'passou' && p.total > p.trabalhadas}
           <a class="acao-texto recuperar" aria-label={`Praticar a sessão ${s.codigo}`} href={hrefPraticar(s)}>praticar</a>
+          <button class="acao-texto recuperar" aria-label={`Sessão ${s.codigo}: marcar feita`} onclick={() => onfeito(s)}>marcar feita</button>
         {/if}
         <span class="acoes-linha">
           {#if hrefPraticar && s.questao_ids.length && p?.estado !== 'feita' && p?.estado !== 'passou'}
             <a class="acao-texto" aria-label={`Praticar a sessão ${s.codigo}`} href={hrefPraticar(s)}>praticar</a>
           {/if}
           <!-- feita pelas questões não se desmarca à mão: o botão só aparece quando a mão decide -->
-          {#if s.feito || p?.estado !== 'feita'}
+          {#if s.feito || (p?.estado !== 'feita' && !(p?.estado === 'passou' && p.total > p.trabalhadas))}
             <button class="acao-texto" aria-label={`Sessão ${s.codigo}: ${s.feito ? 'desmarcar feita' : 'marcar feita'}`} onclick={() => onfeito(s)}>
               {s.feito ? 'desmarcar' : 'marcar feita'}
             </button>
@@ -56,6 +60,9 @@
         <span class="texto evento">{ROTULO[item.tipo] ?? item.tipo}{item.evento.descricao ? ` · ${item.evento.descricao}` : ''}</span>
       {/if}
     </li>
+    {#if editor && item.sessao && item.sessao.id === editando}
+      <li class="edicao">{@render editor(item.sessao)}</li>
+    {/if}
   {/each}
 </ol>
 
@@ -72,6 +79,7 @@
   .foco-detalhe { margin-left: 0.6rem; }
   /* o estado numa coluna à direita, antes das ações que aparecem no hover */
   .marco-hoje { border-bottom: 0; padding: 0.3rem 0; }
+  .edicao { display: block; padding: 0.2rem 0 0.6rem 9.4rem; }
   .marco-hoje .quando { color: var(--destaque-texto); }
   .fio-hoje { flex: 1; height: 1px; background: var(--destaque); align-self: center; }
   .selo-parcial, .selo-feita { margin-left: auto; min-width: 3.5rem; text-align: right; font-variant-numeric: tabular-nums; }

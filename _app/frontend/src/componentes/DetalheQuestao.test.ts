@@ -213,3 +213,21 @@ test('com resolução gravada, o nível Resolução (pago) sai do seletor: a gra
   expect(screen.queryByRole('button', { name: 'N4 Resolução' })).toBeNull()
   expect(screen.getByRole('tab', { name: 'Sua resolução' })).toBeInTheDocument()
 })
+
+test('o resumo da seção fica numa aba da questão, lido só ao abrir', async () => {
+  const chamadas: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    chamadas.push(url)
+    const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.endsWith('/documentos/40')) return json({ id: 40, titulo: '14.1 Funções', corpo: '# 14.1 Funções\n\nDomínio e imagem de **f(x, y)**.', versao: 'v1' })
+    if (url.includes('/agente/conversa')) return json({ id: 1, alvo: 'questao:2', papel: 'tutor', mensagens: [] })
+    if (url.endsWith('/api/agente/estado')) return json({ chave_configurada: true, modelo: 'g', total_mes: 0, teto: 20 })
+    throw new Error(`rota não simulada: ${url}`)
+  }))
+  const resumo: Documento = { ...resolucao, id: 40, tipo: 'resumo', titulo: '14.1 Funções', questao_id: null, secao_id: 31 }
+  render(DetalheQuestao, { uid: 'u1', lista: l, questao: q, marca: null, secao: null, onmarcar: vi.fn(), resumo })
+  expect(chamadas.some((u) => u.endsWith('/documentos/40'))).toBe(false)
+  await userEvent.click(screen.getByRole('tab', { name: 'Resumo' }))
+  expect(await screen.findByText(/Domínio e imagem de/)).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: '14.1 Funções' })).toBeNull()    // o título do resumo não se repete na aba
+})

@@ -36,6 +36,16 @@ class MateriaApagada(TypedDict):
     movida_para: str     # ex.: "_lixeira/Sistemas Digitais (2026-10-30 14-02-11)"
 
 
+class SessaoEmFoco(TypedDict):
+    id: int
+    codigo: str
+    titulo: str
+    data: str | None
+    unidade: int
+    total: int                  # questões da sessão
+    trabalhadas: int
+
+
 class ResumoMateria(TypedDict):
     uid: str
     nome: str
@@ -43,6 +53,7 @@ class ResumoMateria(TypedDict):
     unidades: int
     proxima_prova: ProximaProva | None
     importacoes_pendentes: int
+    sessao: SessaoEmFoco | None  # a sessão de hoje ou a próxima do plano (a mesma que a tela Hoje da matéria mostra)
 
 
 class MateriaCriada(TypedDict):

@@ -1765,6 +1765,7 @@ export interface components {
             proxima_prova: components["schemas"]["ProximaProva"] | null;
             /** Importacoes Pendentes */
             importacoes_pendentes: number;
+            sessao: components["schemas"]["SessaoEmFoco"] | null;
         };
         /** ResumoSincronizacao */
         ResumoSincronizacao: {
@@ -1890,6 +1891,23 @@ export interface components {
             feito?: boolean | null;
             /** Ordem */
             ordem?: number | null;
+        };
+        /** SessaoEmFoco */
+        SessaoEmFoco: {
+            /** Id */
+            id: number;
+            /** Codigo */
+            codigo: string;
+            /** Titulo */
+            titulo: string;
+            /** Data */
+            data: string | null;
+            /** Unidade */
+            unidade: number;
+            /** Total */
+            total: number;
+            /** Trabalhadas */
+            trabalhadas: number;
         };
         /** SessaoHoje */
         SessaoHoje: {

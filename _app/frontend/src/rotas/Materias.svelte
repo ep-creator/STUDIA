@@ -1,7 +1,7 @@
 <script lang="ts">
   import { requisitar } from '../api/cliente'
   import type { MateriaApagada, MateriaCriada, ResumoMateria } from '../api/tipos'
-  import { dataPorExtenso, nomeUnidade, provaPerto, proximaProvaGeral, saudacao, textoContagem } from '../apresentacao'
+  import { dataCurta, dataPorExtenso, isoDe, nomeUnidade, provaPerto, proximaProvaGeral, saudacao, textoContagem } from '../apresentacao'
   import Abertura, { deveAbrir } from '../componentes/Abertura.svelte'
   import CartaoMateria from '../componentes/CartaoMateria.svelte'
   import EstadoVazio from '../componentes/EstadoVazio.svelte'
@@ -21,6 +21,12 @@
   let nome = $state('')
 
   const proxima = $derived(proximaProvaGeral(materias, agora))
+  // o que estudar hoje, entre as matérias: as sessões de hoje; sem nenhuma hoje, a próxima de todas
+  const hojeIso = $derived(isoDe(agora))
+  const comSessao = $derived(materias.filter((m) => m.sessao?.data).sort((a, b) => a.sessao!.data!.localeCompare(b.sessao!.data!)))
+  const deHoje = $derived(comSessao.filter((m) => m.sessao!.data === hojeIso))
+  const estudar = $derived(deHoje.length ? deHoje : comSessao.slice(0, 1))
+  const hrefHoje = (m: ResumoMateria) => montarHash({ tela: 'materia', uid: m.uid, unidade: m.sessao!.unidade, area: 'painel' })
   const quando = $derived.by(() => {
     const t = textoContagem(proxima?.proxima_prova ?? null, agora)
     return t === 'hoje' || t === 'amanhã' ? t : `em ${t}`
@@ -61,6 +67,14 @@
   <section class="boas-vindas">
     <h1 class="aparece" style="--i: 0">{saudacao(agora)}.</h1>
     <p class="data aparece suave" style="--i: 1">{dataPorExtenso(agora)}</p>
+    {#each estudar as m (m.uid)}
+      {@const s = m.sessao!}
+      <p class="estudar aparece" style="--i: 2">
+        <span class="suave">{s.data === hojeIso ? 'Hoje' : `Próxima sessão · ${dataCurta(s.data!)}`}:</span>
+        <a href={hrefHoje(m)}><b>{m.nome}</b> · {s.codigo} {s.titulo}</a>
+        {#if s.total}<span class="suave">· {s.trabalhadas ? `${s.trabalhadas} de ${s.total} questões` : s.total === 1 ? '1 questão' : `${s.total} questões`}</span>{/if}
+      </p>
+    {/each}
     <p class="resumo aparece" style="--i: 2">
       {#if proxima?.proxima_prova}
         Próxima prova: <b>{proxima.nome}</b>{proxima.proxima_prova.unidade ? `, ${nomeUnidade(proxima.proxima_prova.unidade)}` : ''}
@@ -115,6 +129,10 @@
   .resumo b { color: var(--texto); font-weight: 600; }
   .contagem { font-weight: 600; }
   .contagem.perto { color: var(--destaque-texto); }
+  /* a primeira resposta da tela: o que estudar hoje (ou a próxima sessão), um clique até a sessão */
+  .estudar { margin: 0 0 0.35rem; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: baseline; }
+  .estudar a { color: var(--texto); text-decoration: none; border-bottom: 1px solid var(--fio); }
+  .estudar a:hover { border-bottom-color: var(--destaque); }
   .pendentes { display: block; margin-top: 0.3rem; color: var(--destaque-texto); font-size: 0.95rem; }
 
   header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }

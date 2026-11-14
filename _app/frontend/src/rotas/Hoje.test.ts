@@ -162,12 +162,13 @@ test('matéria vazia leva a adicionar material', async () => {
   expect(screen.getByRole('link', { name: /Adicionar material/ })).toHaveAttribute('href', '#/m/ab/importar')
 })
 
-test('o que ficou para trás é um número e um caminho para o plano, não uma fila de códigos', async () => {
+test('o que ficou para trás é um número com um primeiro passo (a sessão mais antiga), não uma fila de códigos', async () => {
   resposta = dados({ atrasadas: [{ id: 7, codigo: 'S1', titulo: 'Polares', faltam: 4 }, { id: 8, codigo: 'S2', titulo: 'Áreas', faltam: 1 }] })
   render(Hoje, { painel: p3 })
-  const link = await screen.findByRole('link', { name: '5 questões ficaram de 2 sessões passadas →' })
-  expect(link).toHaveAttribute('href', '#/m/ab/u/3/cronograma')
-  expect(link).toHaveAttribute('title', 'S1 Polares (4) · S2 Áreas (1)')
+  const resumo = await screen.findByText('5 questões ficaram de 2 sessões passadas:')
+  expect(resumo).toHaveAttribute('title', 'S1 Polares (4) · S2 Áreas (1)')
+  expect(screen.getByRole('link', { name: 'recuperar pela S1 →' })).toHaveAttribute('href', '#/m/ab/u/3/listas?sessao=7')
+  expect(screen.getByRole('link', { name: 'ver no plano' })).toHaveAttribute('href', '#/m/ab/u/3/cronograma')
 })
 
 test('trocar de unidade não deixa a tela da anterior à vista, e a resposta não dispara outro pedido', async () => {

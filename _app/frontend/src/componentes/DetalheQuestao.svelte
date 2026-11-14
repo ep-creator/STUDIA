@@ -5,6 +5,7 @@
   // e não dá para confiar nele. A resolução continua escondida até a aba ser aberta.
   import { API_BASE, requisitar, urlArquivo } from '../api/cliente'
   import { caminhoDaFonte } from '../estado/fontes'
+  import { semTituloRepetido } from '../apresentacao'
   import type { Documento, DocumentoComCorpo, ExercicioLivro, Formula, ListaComQuestoes, Questao, SecaoVinculada } from '../api/tipos'
   import { erro } from '../estado/avisos.svelte'
   import { SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
@@ -12,13 +13,14 @@
   import PainelIA from './PainelIA.svelte'
   import Markdown from './Markdown.svelte'
 
-  let { uid, lista, questao, marca, secao, resolucao = null, formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
+  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
     uid: string
     lista: ListaComQuestoes
     questao: Questao
     marca: Marca
     secao: SecaoVinculada | null
     resolucao?: Documento | null
+    resumo?: Documento | null   // o resumo da seção da lista: abre numa aba, para consultar sem sair da questão
     formulas?: Formula[]
     onmarcar: (questaoId: number, marca: Marca) => void
     onproxima?: () => void
@@ -27,7 +29,7 @@
   } = $props()
 
   const NOMES: Record<string, string> = { ok: 'Acertei', err: 'Errei', dub: 'Dúvida' }
-  type Aba = 'ajuda' | 'resposta' | 'resolucao' | 'formulas'
+  type Aba = 'ajuda' | 'resposta' | 'resolucao' | 'resumo' | 'formulas'
   let aba = $state<Aba>('ajuda')
 
   // trocar de questão volta para a ajuda e esconde de novo a resolução
@@ -52,8 +54,24 @@
       .finally(() => { if (questao.id === q.id) procurandoLivro = false })
   })
 
+  // o texto do resumo: lido ao abrir a aba e guardado enquanto o resumo for o mesmo (questões da mesma seção)
+  let corpoResumo = $state<string | null>(null)
+  $effect(() => {
+    void resumo?.id
+    corpoResumo = null
+  })
+
   async function abrir(nova: Aba) {
     aba = nova
+    if (nova === 'resumo' && resumo && corpoResumo === null) {
+      try {
+        corpoResumo = (await requisitar<DocumentoComCorpo>('GET', `/api/materias/${uid}/documentos/${resumo.id}`)).corpo
+      } catch (e) {
+        aba = 'ajuda'
+        erro(e)
+      }
+      return
+    }
     if (nova !== 'resolucao' || corpo !== null || !resolucao) return
     try {
       corpo = (await requisitar<DocumentoComCorpo>('GET', `/api/materias/${uid}/documentos/${resolucao.id}`)).corpo
@@ -109,6 +127,7 @@
     const lista: [Aba, string][] = [['ajuda', 'Ajuda da IA']]
     if (doLivro?.resposta) lista.push(['resposta', 'Resposta do livro'])
     if (resolucao) lista.push(['resolucao', resolucao.origem === 'agente' ? 'Resolução da IA' : 'Sua resolução'])
+    if (resumo) lista.push(['resumo', 'Resumo'])
     if (formulas.length) lista.push(['formulas', `Fórmulas (${formulas.length})`])
     return lista
   })
@@ -207,6 +226,10 @@
   {:else if aba === 'resolucao' && resolucao}
     <div role="tabpanel" id="painel-resolucao" aria-labelledby="aba-resolucao" class="texto">
       {#if corpo === null}<p class="suave">Carregando…</p>{:else}<Markdown texto={corpo} contas />{/if}
+    </div>
+  {:else if aba === 'resumo' && resumo}
+    <div role="tabpanel" id="painel-resumo" aria-labelledby="aba-resumo" class="texto resumo">
+      {#if corpoResumo === null}<p class="suave">Carregando…</p>{:else}<Markdown texto={semTituloRepetido(corpoResumo, resumo.titulo)} rebaixar={2} />{/if}
     </div>
   {:else if aba === 'formulas'}
     <div role="tabpanel" id="painel-formulas" aria-labelledby="aba-formulas" class="texto formulas">
