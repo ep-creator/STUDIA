@@ -60,9 +60,11 @@ A casa da matéria:
 - **Próximos 7 dias**: as sessões, aulas e provas. **Plano completo →** abre a linha do tempo inteira.
 - **Tópicos para cuidar**: só os que pedem algo agora (o de hoje e os de aula recente com pouca prática), com quantas
   questões já foram trabalhadas; o mapa inteiro fica em Tópicos.
-- As questões da sessão abrem **Praticar dentro da sessão**: uma faixa no alto mostra as questões dela, **Próxima** e
-  **N** andam por elas, e, feitas todas, a faixa diz qual é a próxima sessão e leva de volta para Hoje. No **Plano**,
-  editar uma sessão escolhe as questões dela, e **praticar** abre a sessão direto.
+- As questões da sessão abrem **Praticar dentro da sessão**: uma faixa no alto mostra as questões dela e a tela fica
+  só com a questão aberta; **Próxima**, **← →** e **N** andam por elas, e, feitas todas, a faixa diz qual é a próxima
+  sessão e leva de volta para Hoje. **sair da sessão** volta à grade da unidade inteira.
+- Se ficaram questões de sessões passadas, uma linha diz quantas e oferece **recuperar pela** mais antiga (a faixa leva
+  à seguinte) e **ver no plano**.
 - **Reta final**: com 7 dias ou menos até a prova, uma faixa no topo junta os dias, o que revisar, os tópicos com mais
   erros e a folha de fórmulas.
 
@@ -71,23 +73,28 @@ A casa da matéria:
 O mapa da unidade. Cada tópico abre a **sua página**: o resumo da seção para ler no centro e, ao lado, as questões
 (com as suas marcações), as fórmulas e as resoluções gravadas; a seção abre o livro na página. Passe o mouse (ou use
 Tab) numa linha do mapa para ver **↑ ↓** (reordenar), **editar** e o menu **···** (marcar como visto à mão, apagar).
-Para criar um tópico, escreva no campo do fim e aperte Enter.
+Para criar um tópico, clique em **+ tópico**, escreva o título e aperte Enter.
 
 ### Praticar
 
-À esquerda, as listas da unidade com os números das questões; à direita, a questão aberta:
+Num dia com sessão por fazer, Praticar já abre nela. Fora da sessão: à esquerda, as listas da unidade com os números
+das questões; à direita, a questão aberta:
 
-- o **enunciado** e, logo abaixo, o enunciado original do livro, quando a questão é um exercício dele;
+- o **enunciado**: a própria questão recortada do livro ou do PDF da lista (com o link para a página ou a lista
+  inteira); quando o recorte não é possível, o texto guardado;
 - **Marcar**: ✓ Acertei, ✗ Errei, ? Dúvida (clicar de novo desmarca); **‹ Anterior** e **Próxima ›** andam pela lista;
-- **Teclado**: setas andam entre as questões; **1** acertei, **2** errei, **3** dúvida, **0** limpa;
+- **Teclado**: **← →** anterior e próxima; **N** a próxima ainda não feita; **1** acertei, **2** errei, **3** dúvida,
+  **0** limpa;
 - embaixo, uma área de ajuda em abas: **Ajuda da IA** (os níveis **Dica · Caminho · Esboço · Resolução**, ou N1 a N4;
-  **Resolução** pergunta antes, porque entrega a questão pronta), **Resposta do livro**, **Resolução** (a gravada, que
-  fica escondida até você abrir a aba) e **Fórmulas** da seção.
+  **Resolução** pergunta antes, porque entrega a questão pronta; a conversa anterior da questão fica recolhida),
+  **Resposta do livro**, **Sua resolução** ou **Resolução da IA** (a gravada, escondida até você abrir a aba),
+  **Resumo** da seção e **Fórmulas**.
 
 ### Plano
 
 Aulas, provas e as suas sessões de estudo numa linha do tempo. **+ sessão** cria uma sessão (data, foco e questões);
-é dela que a tela Hoje tira a sessão do dia.
+é dela que a tela Hoje tira a sessão do dia. **editar** abre o editor na linha da sessão (Esc fecha). Nas sessões
+passadas com questões por fazer, **praticar** e **marcar feita** (para o que foi feito no papel) ficam à vista.
 
 ### Biblioteca
 
