@@ -85,7 +85,7 @@
         Comece criando a primeira matéria.
       {/if}
       {#each materias.filter((m) => m.importacoes_pendentes > 0) as m (m.uid)}
-        <span class="pendentes">{m.nome}: {m.importacoes_pendentes} {m.importacoes_pendentes === 1 ? 'arquivo' : 'arquivos'} para conferir.</span>
+        <a class="pendentes" href={montarHash({ tela: 'importar', uid: m.uid })}>{m.nome}: {m.importacoes_pendentes} {m.importacoes_pendentes === 1 ? 'arquivo' : 'arquivos'} para conferir →</a>
       {/each}
     </p>
   </section>
@@ -133,6 +133,8 @@
   .estudar { margin: 0 0 0.35rem; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: baseline; }
   .estudar a { color: var(--texto); text-decoration: none; border-bottom: 1px solid var(--fio); }
   .estudar a:hover { border-bottom-color: var(--destaque); }
+  a.pendentes { text-decoration: none; width: fit-content; }
+  a.pendentes:hover { text-decoration: underline; }
   .pendentes { display: block; margin-top: 0.3rem; color: var(--destaque-texto); font-size: 0.95rem; }
 
   header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }

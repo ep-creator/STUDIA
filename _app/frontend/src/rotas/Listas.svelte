@@ -80,13 +80,22 @@
     if (atual === null || !ids.includes(atual)) selecionada = untrack(() => ids.find((id) => !trabalhada(id))) ?? ids[0]
   })
 
-  // na sessão, a faixa já mostra as questões dela: a grade da unidade some e a questão ganha a tela (volta a um clique)
-  let verUnidade = $state(false)
-  const soQuestao = $derived(!!daSessao && idsSessao.length > 0 && !verUnidade)
+  // na sessão, a faixa já mostra as questões dela: a grade da unidade some e a questão ganha a tela; "sair da sessão"
+  // (na faixa) volta à grade com a questão aberta
+  const soQuestao = $derived(!!daSessao && idsSessao.length > 0)
   // sem questão aberta e sem sessão: a sessão de hoje ou a próxima com questões por fazer
   const sugerida = $derived(sessao !== null ? null : painel.sessoes
     .filter((s) => s.data && s.data >= isoDe(new Date()) && s.questao_ids.some((id) => porId.has(id) && !trabalhada(id)))
     .sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''))[0] ?? null)
+
+  $effect(() => {
+    if (sessao !== null || questao !== null || painel.unidade === null) return
+    const s = sugerida
+    if (!s || s.data !== isoDe(new Date()) || untrack(() => selecionada) !== null) return
+    // troca o endereço sem empilhar no histórico (voltar não cai de novo na grade vazia) e avisa o roteador
+    history.replaceState(history.state, '', montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'listas', sessao: s.id }))
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  })
 
   // a ordem: dentro da sessão, anterior e próxima andam pelas questões dela; fora, pela grade
   const ordemGrade = $derived(painel.listas.flatMap((l) => l.questoes.map((q) => q.id)))
@@ -167,11 +176,6 @@
       hrefHoje={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'painel' })}
       onabrir={(id) => (selecionada = id)} />
   {/if}
-  {#if daSessao && idsSessao.length}
-    <button class="acao-texto alternar-grade" aria-expanded={verUnidade} onclick={() => (verUnidade = !verUnidade)}>
-      {verUnidade ? 'Só a sessão' : 'Ver a unidade inteira'}
-    </button>
-  {/if}
   <div class="listas" class:so-questao={soQuestao}>
     {#if !soQuestao}
       <div class="coluna questoes">
@@ -188,6 +192,8 @@
         secao={painel.vinculos.listas[String(achada.lista.id)]?.secao ?? null}
         resolucao={painel.documentos.find((d) => d.tipo === 'resolucao' && d.questao_id === achada.questao.id) ?? null}
         resumo={resumoDa(painel.vinculos.listas[String(achada.lista.id)]?.secao?.secao_id)}
+        hrefResumo={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'documentos',
+          documento: resumoDa(painel.vinculos.listas[String(achada.lista.id)]?.secao?.secao_id)?.id ?? null })}
         formulas={formulasDa(painel.vinculos.listas[String(achada.lista.id)]?.secao?.codigo, painel.vinculos.listas[String(achada.lista.id)]?.secao?.secao_id)}
         onmarcar={aoMarcar}
         onanterior={ordem.indexOf(achada.questao.id) > 0 ? () => passo(-1) : undefined}
@@ -216,7 +222,6 @@
   .titulo-tela { font-size: 2.2rem; margin: 0 0 0.5rem; }
   .titulo-tela span { font-family: var(--fonte-texto); font-size: 1rem; }
   .sugerida { margin: -0.2rem 0 0.8rem; font-size: 0.95rem; }
-  .alternar-grade { font-size: 0.88rem; margin: -0.3rem 0 0.8rem; align-self: flex-start; }
   .dica { margin: 0 0 0.3rem; font-family: var(--fonte-titulo); font-size: 1.3rem; }
   @media print { .listas { display: block; } .coluna { overflow: visible; } .menu { display: none; } }
 </style>

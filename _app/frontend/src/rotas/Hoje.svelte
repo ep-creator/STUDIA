@@ -176,10 +176,17 @@
                 <dt>Resumo</dt>
                 <dd><button class="acao-texto" aria-label={`Resumo: ${r.titulo}`} onclick={() => abrirResumo(r.id, sessao.unidade)}>{r.titulo}</button></dd>
               {/each}
+              {#if sessao.resumos.length === 0 && sessao.secoes.length}
+                <dt>Resumo</dt>
+                <dd class="suave">
+                  ainda não há ·
+                  <button class="acao-texto" onclick={() => abrirNoPainel(`secao:${sessao.secoes[0].secao_id}`, 'resumidor')}>pedir à IA</button>
+                </dd>
+              {/if}
               {#if sessao.formulas.length}
                 <dt>Fórmulas</dt>
                 <dd>
-                  <a class="acao-texto" href={href('formulario', sessao.unidade)}>
+                  <a class="acao-texto" href={href('formulario', sessao.unidade)} onclick={() => (pedido.formulas = sessao.formulas.map((f) => f.id))}>
                     {plural(sessao.formulas.length, 'fórmula', 'fórmulas')}{codigosSessao ? ` da ${codigosSessao}` : ''}
                   </a>
                 </dd>

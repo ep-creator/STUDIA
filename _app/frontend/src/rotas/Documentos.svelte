@@ -180,7 +180,7 @@
       <header>
         <h2>{documento.titulo}</h2>
         <div class="acoes">
-          {#if documento.secao_id !== null && !editando}
+          {#if documento.secao_id !== null && !editando && documento.tipo !== 'resumo'}
             <button class="acao-suave" onclick={() => abrirNoPainel(`secao:${documento!.secao_id}`, 'resumidor', 'resumir')}>Resumir a seção</button>
           {/if}
           {#if !editando}<button class="acao-texto" onclick={() => (editando = true)}>editar</button>{/if}

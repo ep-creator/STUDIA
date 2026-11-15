@@ -45,9 +45,9 @@
     {/each}
   </span>
   <span class="placar" role="status">
-    {#if completa}<span class="feita">Sessão feita</span>{:else}{feitas} de {questoes.length}{/if}
+    {#if completa}<span class="feita">Sessão feita</span>{:else}<span title="questões feitas / questões da sessão">{feitas}/{questoes.length}</span>{/if}
   </span>
-  <a class="acao-texto sair" href={hrefSair} title="Ver a grade da unidade inteira">sair da sessão</a>
+  <a class="acao-texto sair" href={hrefSair} title="Voltar à grade da unidade inteira, com esta questão aberta">sair da sessão</a>
   {#if completa}
     <p class="fecho">
       {#if proxima}Próxima: <b>{proxima.codigo}</b> {proxima.titulo}{proxima.data ? ` · ${dataCurta(proxima.data)}` : ''}.{:else}Era a última sessão do plano.{/if}

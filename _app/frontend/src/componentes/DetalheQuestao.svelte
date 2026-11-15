@@ -13,7 +13,7 @@
   import PainelIA from './PainelIA.svelte'
   import Markdown from './Markdown.svelte'
 
-  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
+  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
     uid: string
     lista: ListaComQuestoes
     questao: Questao
@@ -21,6 +21,7 @@
     secao: SecaoVinculada | null
     resolucao?: Documento | null
     resumo?: Documento | null   // o resumo da seção da lista: abre numa aba, para consultar sem sair da questão
+    hrefResumo?: string         // o mesmo resumo na Biblioteca (para ler inteiro, com a largura toda)
     formulas?: Formula[]
     onmarcar: (questaoId: number, marca: Marca) => void
     onproxima?: () => void
@@ -154,7 +155,7 @@
             onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></span>
         {/key}
         {#if pdfDaLista}
-          <figcaption class="suave"><a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">a lista inteira ↗</a></figcaption>
+          <figcaption class="suave">Lista · <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">lista inteira ↗</a></figcaption>
         {/if}
       </figure>
     {:else if enunciado}
@@ -229,7 +230,10 @@
     </div>
   {:else if aba === 'resumo' && resumo}
     <div role="tabpanel" id="painel-resumo" aria-labelledby="aba-resumo" class="texto resumo">
-      {#if corpoResumo === null}<p class="suave">Carregando…</p>{:else}<Markdown texto={semTituloRepetido(corpoResumo, resumo.titulo)} rebaixar={2} />{/if}
+      {#if corpoResumo === null}<p class="suave">Carregando…</p>{:else}
+        <p class="suave origem">{resumo.titulo} · <a class="acao-texto" href={hrefResumo}>abrir na Biblioteca</a></p>
+        <Markdown texto={semTituloRepetido(corpoResumo, resumo.titulo)} rebaixar={2} />
+      {/if}
     </div>
   {:else if aba === 'formulas'}
     <div role="tabpanel" id="painel-formulas" aria-labelledby="aba-formulas" class="texto formulas">
