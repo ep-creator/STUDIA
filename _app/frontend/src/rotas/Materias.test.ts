@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import Materias from './Materias.svelte'
 
-const M = { uid: 'u1', nome: 'Sistemas Digitais', periodo: null, unidades: 0, proxima_prova: null, importacoes_pendentes: 0 }
+const M = { uid: 'u1', nome: 'Sistemas Digitais', periodo: null, unidades: 0, proxima_prova: null, importacoes_pendentes: 0, sessao: null }
 afterEach(() => vi.unstubAllGlobals())
 
 test('apagar matéria pede confirmação, move para a lixeira e recarrega a lista', async () => {

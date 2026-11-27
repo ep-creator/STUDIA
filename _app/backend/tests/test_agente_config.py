@@ -23,8 +23,10 @@ def test_config_le_a_secao_agente(tmp_path):
 
 def test_padroes_do_agente(tmp_path):
     s = carregar_settings(tmp_path / "_app")
-    assert (s.agente_modelo, s.teto_mensal_brl, s.max_rodadas, s.tempo_limite_s) == ("gemini-3.8-flash", 20.0, 6, 60)
-    assert "gemini-3.8-flash" in s.agente_precos
+    assert (s.agente_modelo, s.teto_mensal_brl, s.max_rodadas, s.tempo_limite_s) == ("gemini-4-neon", 20.0, 6, 60)
+    # o padrão tem preço (senão o gasto do mês fica zerado), e o 3.8 Flash continua com o preço de verdade
+    assert s.agente_precos["gemini-4-neon"] == {"entrada": 3.00, "saida": 15.00}
+    assert s.agente_precos["gemini-3.8-flash"] == {"entrada": 0.75, "saida": 3.75}
 
 
 def test_chave_gravada_fora_do_git(tmp_path):

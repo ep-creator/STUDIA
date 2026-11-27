@@ -175,9 +175,9 @@ Os números e as regras de decisão (fixadas antes de medir) estão em `docs/ava
 
 ### O que ainda falta
 
-- usar o assistente com a chave real e ajustar os papéis pelo que aparecer (o formato da API, o nome do modelo e os
-  preços em `config.toml` ainda não foram conferidos contra o Gemini de verdade);
-- melhorar o contexto da Geometria Analítica;
+- seguir ajustando os papéis pelo uso real (o assistente já roda com a chave real em Cálculo 2; o modelo e os preços
+  em `config.toml` foram conferidos na página do Gemini em 25/11/2026 e mudam com o tempo);
+- medir de novo o contexto da Geometria Analítica, agora que a questão chega na seção pelo tópico;
 - rever a forma de ligar tópicos, seções e documentos (hoje por regras de semelhança de texto).
 
 ## Desenvolvimento

@@ -34,12 +34,15 @@ class Settings:
     vinculos_com_embeddings: bool = False
     peso_sentido_vinculo: float = 0.5
     # Assistente (peça A da Fase 6): Gemini por REST; preços em US$ por milhão de tokens
-    agente_modelo: str = "gemini-3.8-flash"
+    agente_modelo: str = "gemini-4-neon"
     teto_mensal_brl: float = 20.0
-    cotacao_dolar: float = 5.6
+    cotacao_dolar: float = 5.89
     max_rodadas: int = 6
     tempo_limite_s: int = 60
-    agente_precos: dict = field(default_factory=lambda: {"gemini-3.8-flash": {"entrada": 0.30, "saida": 2.50}})
+    agente_precos: dict = field(default_factory=lambda: {  # da página de preços do Gemini em 25/11/2026
+        "gemini-4-neon": {"entrada": 3.00, "saida": 15.00},
+        "gemini-3.8-flash": {"entrada": 0.75, "saida": 3.75},  # dobra em 1/1/2027
+    })
 
 
 def carregar_settings(app_dir: Path, workspace: Path | None = None) -> Settings:

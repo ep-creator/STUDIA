@@ -41,6 +41,20 @@ def test_contexto_de_questao(con, materia, cenario_busca, questao_do_livro):
     assert "[Lista 1.2 #1]" in texto and "Teoria das triplas" in texto
 
 
+def test_lista_ligada_so_ao_topico_chega_na_secao_pelo_topico(con, materia, cenario_busca):
+    # Geometria Analítica: as listas se ligam aos tópicos, e os tópicos às seções; nenhuma lista à seção direto
+    with operacao(con, "lista", materia.pasta) as op:
+        lid = listas.criar(op, "L3", "Lista 3", cenario_busca["u1"])
+        listas.vincular_topico(op, lid, cenario_busca["t3"])
+        listas.sincronizar_questoes(op, lid, [QuestaoEntrada("1", enunciado_md="Calcule em cilíndricas.")])
+        documentos.salvar(op, "resumo", "triplas", "1.2 Integrais triplas", "# Triplas\n\nTeoria das triplas.",
+                          secao_id=cenario_busca["s12"])
+    sincronizar(con, materia.pasta)
+    [q] = listas.listar_questoes(con, lid)
+    pedacos = montar_contexto(con, materia.pasta, f"questao:{q.id}", "tutor")
+    assert "[resumo 1.2 Integrais triplas]" in _rotulos(pedacos)
+
+
 def test_contexto_de_secao(con, materia, cenario_busca, questao_do_livro):
     pedacos = montar_contexto(con, materia.pasta, f"secao:{cenario_busca['s12']}", "resumidor")
     juntos = " ".join(p.texto for p in pedacos)
@@ -55,6 +69,14 @@ def test_contexto_geral_traz_marcacoes_e_prova(con, materia, cenario_busca, ques
         eventos.criar(op, "prova", "2099-12-01", unidade_id=cenario_busca["u1"], descricao="Prova 1")
     juntos = contexto_em_texto(montar_contexto(con, materia.pasta, "geral", "estrategista"))
     assert "Lista 1.2 #1" in juntos and "errei" in juntos and "2099-12-01" in juntos
+
+
+def test_contexto_geral_usa_o_estado_derivado_dos_topicos(con, materia, cenario_busca):
+    # o estrategista vê o mesmo estado da tela Hoje, não a coluna `status` que ninguém mais atualiza
+    con.execute("UPDATE topico SET status = 'proxima'")
+    juntos = contexto_em_texto(montar_contexto(con, materia.pasta, "geral", "estrategista"))
+    assert "Integrais triplas em coordenadas cilíndricas (a seguir, 0/0 questões trabalhadas)" in juntos
+    assert "proxima" not in juntos
 
 
 def test_contexto_de_questao_sem_livro(con, materia):
@@ -80,6 +102,13 @@ def test_papeis_carregam_ferramentas_e_instrucoes():
     assert not {"salvar_resolucao", "salvar_resumo", "adicionar_formula"} & set(estrategista.ferramentas)
     assert "N4" in tutor.instrucoes and tutor.instrucoes.strip()
     assert set(ATALHOS) == {"N1", "N2", "N3", "N4", "resumir", "plano"}
+
+
+def test_papeis_valem_para_qualquer_materia():
+    # o tutor nasceu em Cálculo 2; Geometria Analítica tem outro livro e não é "de matemática" do mesmo jeito
+    for nome in ("tutor", "resumidor", "estrategista"):
+        instrucoes = carregar_papel(nome).instrucoes
+        assert "Stewart" not in instrucoes and "de matemática" not in instrucoes and "região" not in instrucoes
 
 
 def test_tutor_usa_o_contexto_antes_de_buscar_e_n4_nao_repete_a_resolucao_no_chat():

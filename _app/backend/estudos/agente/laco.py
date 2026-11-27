@@ -45,10 +45,11 @@ def responder(
     con = ambiente.con
     conversa = conversas.conversa_ativa(con, ambiente.alvo, papel.nome)
     turnos = _turnos(con, conversa.id) + [Turno("usuario", texto)]
-    conversas.adicionar(con, conversa.id, "voce", texto)
+    pergunta = conversas.adicionar(con, conversa.id, "voce", texto)
     try:
         contexto = contexto_em_texto(montar_contexto(con, ambiente.raiz, ambiente.alvo, papel.nome))
     except ValueError as e:
+        conversas.remover(con, pergunta)
         yield Saida("erro", {"motivo": "alvo", "detalhe": str(e)})
         return
     sistema = f"{papel.instrucoes}\n\n## Contexto da tela (do app, com os rótulos para citar)\n\n{contexto}"
@@ -65,6 +66,12 @@ def responder(
             conversas.adicionar(con, conversa.id, "agente", "".join(resposta), entrada, saida, custo, modelo.nome)
         guardada = True
         return custo
+
+    def sem_resposta() -> None:
+        """Falhou antes de chegar qualquer coisa (chave errada, tempo esgotado): a pergunta sai, senão a próxima
+        tentativa manda duas perguntas seguidas ao modelo."""
+        if not (resposta or entrada or saida):
+            conversas.remover(con, pergunta)
 
     try:
         for rodada in range(ajustes.max_rodadas + 1):
@@ -101,10 +108,12 @@ def responder(
         if e.uso is not None:  # tokens que o modelo já contou antes de cair também custam
             entrada, saida = entrada + e.uso.entrada, saida + e.uso.saida
         guardar()
+        sem_resposta()
         yield Saida("erro", {"motivo": e.motivo, "detalhe": e.detalhe})
         return
     except Exception as e:  # erro inesperado: a tela recebe `erro` em vez de um corte mudo, e o custo fica
         guardar()
+        sem_resposta()
         yield Saida("erro", {"motivo": "interno", "detalhe": f"{type(e).__name__}: {e}"[:300]})
         return
     finally:  # página recarregada no meio (o gerador é fechado): o que chegou fica guardado com o custo

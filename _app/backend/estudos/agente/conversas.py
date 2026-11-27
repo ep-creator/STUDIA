@@ -74,6 +74,10 @@ def adicionar(
         (conversa_id, autor, texto, tokens_entrada, tokens_saida, custo_brl, modelo, _agora())).lastrowid
 
 
+def remover(con: sqlite3.Connection, mensagem_id: int) -> None:
+    con.execute("DELETE FROM mensagem WHERE id = ?", (mensagem_id,))
+
+
 def _por_materia(workspace: Path, sql: str, params: tuple) -> list:
     valores = []
     for m in descobrir_materias(workspace):

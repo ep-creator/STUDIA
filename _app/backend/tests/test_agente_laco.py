@@ -186,3 +186,13 @@ def test_ultima_rodada_sem_ferramentas_obriga_a_responder(con, materia, ajustes,
     textos = "".join(s.dados.get("texto", "") for s in saidas if s.tipo == "texto")
     assert "π/4" in textos and "parei" not in textos.lower()
     assert all(f for _, _, f in modelo.pedidos[:-1])   # as rodadas anteriores tinham ferramentas
+
+
+def test_falha_sem_resposta_nao_deixa_a_pergunta_orfa(con, materia, ajustes, questao_do_livro):
+    # chave errada ou tempo esgotado antes de qualquer resposta: tentar de novo não pode mandar duas perguntas seguidas
+    alvo = f"questao:{questao_do_livro}"
+    saidas, _ = _rodar(con, materia, ajustes, alvo, "tutor", [[ErroModelo("chave_invalida", "400")]], texto="pergunta 1")
+    assert _tipos(saidas) == ["erro"]
+    assert conversas.mensagens(con, conversas.conversa_ativa(con, alvo, "tutor").id) == []
+    _, modelo = _rodar(con, materia, ajustes, alvo, "tutor", [[Texto("ok")]], texto="pergunta 1")
+    assert [(t.autor, t.texto) for t in modelo.pedidos[0][1]] == [("usuario", "pergunta 1")]

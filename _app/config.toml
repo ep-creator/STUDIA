@@ -29,15 +29,17 @@ max_grupos = 500
 
 [agente]
 # Assistente (tutor, resumidor, estrategista). A chave do Gemini fica em _app/.segredos.toml (configurada pela tela).
-modelo = "gemini-3.8-flash"
+modelo = "gemini-4-neon"
 # Teto de gasto por mês, somando todas as matérias: passar dele pede confirmação.
 teto_mensal_brl = 20
 # Cotação usada para converter o preço em dólar. Confira e atualize de vez em quando.
-cotacao_dolar = 5.6
+cotacao_dolar = 5.89  # PTAX de venda em 25/11/2026
 # Rodadas de ferramentas por resposta (buscar, calcular, salvar) e tempo máximo de espera do Gemini (s).
 max_rodadas = 6
 tempo_limite_s = 60
 
 [agente.precos]
-# US$ por milhão de tokens. Valores iniciais estimados: confira na página de preços do Gemini.
-"gemini-3.8-flash" = { entrada = 0.30, saida = 2.50 }
+# US$ por milhão de tokens (a saída inclui o raciocínio), da página de preços do Gemini em 25/11/2026.
+"gemini-4-neon" = { entrada = 3.00, saida = 15.00 }
+# 3.8 Flash: estes valores valem até 31/12/2026; em 1/1/2027 dobram (1.50 e 7.50).
+"gemini-3.8-flash" = { entrada = 0.75, saida = 3.75 }
