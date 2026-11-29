@@ -8,14 +8,17 @@ porta = 8790
 # acesso_remoto = false
 # Domínios próprios liberados além de *.trycloudflare.com, *.ts.net e IPs privados:
 hosts_permitidos = ["studia.enzop.dev.br", "enzop.dev.br"]
+# De quem aceitar CF-Connecting-IP / X-Forwarded-* (IP real do visitante e HTTPS). No PC o cloudflared conecta de
+# 127.0.0.1; no servidor, STUDIA_PROXIES_CONFIAVEIS aponta o IP fixo do contêiner do túnel.
+# proxies_confiaveis = ["127.0.0.1/32", "::1/128"]
 
 [importacao]
 # Itens extraídos com confiança abaixo deste valor exigem confirmação na revisão.
 limiar_confianca = 0.75
 # Similaridade mínima para propor o vínculo tópico do programa -> seção do livro.
 limiar_vinculo = 0.35
-# Tamanho máximo de um arquivo enviado (MB).
-limite_upload_mb = 200
+# Tamanho máximo de um arquivo enviado (MB). A Cloudflare grátis recusa requisições acima de 100 MB.
+limite_upload_mb = 95
 
 [inteligencia]
 # Embeddings locais (modelo baixado uma vez para _app/.modelos/; depois funciona offline). false = só regras e busca por texto.
@@ -34,8 +37,11 @@ max_grupos = 500
 [agente]
 # Assistente (tutor, resumidor, estrategista). A chave do Gemini fica em _app/.segredos.toml (configurada pela tela).
 modelo = "gemini-4-neon"
-# Teto de gasto por mês, somando todas as matérias: passar dele pede confirmação.
+# Teto de gasto por mês, somando todas as matérias (e as já apagadas: o gasto fica em gasto_ia.db): passar dele pede
+# confirmação. teto_rigido = true bloqueia sem confirmação; chave_bloqueada = true impede trocar a chave pela tela.
 teto_mensal_brl = 20
+# teto_rigido = false
+# chave_bloqueada = false
 # Cotação usada para converter o preço em dólar. Confira e atualize de vez em quando.
 cotacao_dolar = 5.89  # PTAX de venda em 25/11/2026
 # Rodadas de ferramentas por resposta (buscar, calcular, salvar) e tempo máximo de espera do Gemini (s).

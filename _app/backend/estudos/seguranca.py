@@ -15,7 +15,8 @@ METODOS_ESCRITA = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 TIPOS_CORPO_PERMITIDOS = ("application/json", "multipart/form-data")
 _CABECALHOS_PROXY = (b"x-forwarded-for", b"cf-connecting-ip", b"x-forwarded-host")
 _REDE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
-_ROTAS_AUTH = ("/api/auth/estado", "/api/auth/entrar", "/api/auth/sair", "/api/auth/registrar")
+# Abertas sem sessão: o login em si e a saúde (Docker healthcheck e monitor externo; não devolve dado nenhum)
+_ROTAS_AUTH = ("/api/auth/estado", "/api/auth/entrar", "/api/auth/sair", "/api/auth/registrar", "/api/saude")
 
 
 class CaminhoInvalido(ValueError):
@@ -50,15 +51,37 @@ def _host_sem_porta(bruto: str) -> str:
     return texto.rsplit(":", 1)[0]
 
 
-def eh_loopback(endereco: str | None) -> bool:
-    """O endereço TCP é do próprio computador (127.0.0.0/8, ::1 ou ::ffff:127.x)."""
+def _ip(endereco: str | None) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """O IP de um endereço TCP, com ::ffff:a.b.c.d virando a.b.c.d e sem o sufixo de zona (%eth0)."""
     try:
         ip = ipaddress.ip_address((endereco or "").split("%", 1)[0])
     except ValueError:
-        return False
+        return None
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return ip.is_loopback
+        return ip.ipv4_mapped
+    return ip
+
+
+def eh_loopback(endereco: str | None) -> bool:
+    """O endereço TCP é do próprio computador (127.0.0.0/8, ::1 ou ::ffff:127.x)."""
+    ip = _ip(endereco)
+    return ip is not None and ip.is_loopback
+
+
+def peer_confiavel(scope, proxies_confiaveis: tuple[str, ...]) -> bool:
+    """Quem abriu a conexão TCP é um dos proxies confiáveis (o túnel): só dele se aceitam CF-Connecting-IP e
+    X-Forwarded-*. Entradas inválidas na configuração são ignoradas."""
+    cliente = scope.get("client")
+    ip = _ip(cliente[0]) if cliente else None
+    if ip is None:
+        return False
+    for faixa in proxies_confiaveis:
+        try:
+            if ip in ipaddress.ip_network(faixa, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def eh_requisicao_local(scope) -> bool:
@@ -169,11 +192,11 @@ class AutenticacaoMiddleware:
         if not protegido or caminho in _ROTAS_AUTH or eh_requisicao_local(scope):
             await self.app(scope, receive, send)
             return
-        if not conta.tem_conta(self.settings.app_dir):
+        if not conta.tem_conta(self.settings.estado_dir):
             await _erro_json(send, 403, "Crie sua conta do STUDIA no computador antes de acessar de fora.")
             return
         token = _cookie_sessao(scope)
-        if not token or conta.validar_token(self.settings.app_dir, token) is None:
+        if not token or conta.validar_token(self.settings.estado_dir, token) is None:
             await _erro_json(send, 401, "Faça login para continuar.")
             return
         await self.app(scope, receive, send)

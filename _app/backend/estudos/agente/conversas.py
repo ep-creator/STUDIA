@@ -1,4 +1,5 @@
 """Conversas do assistente guardadas na matéria: uma ativa por alvo e papel, com o custo de cada resposta.
+O gasto do mês (teto) sai de `gasto.py`, que não some quando a matéria é apagada.
 
 Ficam fora do Histórico (escrita direta): são o registro da conversa, não dados de estudo.
 """
@@ -6,14 +7,7 @@ Ficam fora do Histórico (escrita direta): são o registro da conversa, não dad
 import datetime
 import json
 import sqlite3
-from contextlib import closing
 from dataclasses import dataclass, field
-from pathlib import Path
-
-from estudos.workspace import ARQUIVO_DB, descobrir_materias
-
-_ESTIMATIVA_PADRAO = 0.05   # R$ por resposta quando ainda não há histórico de custo
-
 
 @dataclass(frozen=True)
 class Conversa:
@@ -94,31 +88,6 @@ def adicionar(
 
 def remover(con: sqlite3.Connection, mensagem_id: int) -> None:
     con.execute("DELETE FROM mensagem WHERE id = ?", (mensagem_id,))
-
-
-def _por_materia(workspace: Path, sql: str, params: tuple) -> list:
-    valores = []
-    for m in descobrir_materias(workspace):
-        try:
-            with closing(sqlite3.connect(f"{(m.pasta / ARQUIVO_DB).resolve().as_uri()}?mode=ro", uri=True)) as con:
-                valores += [r[0] for r in con.execute(sql, params)]
-        except sqlite3.DatabaseError:  # matéria sem as tabelas do agente (ainda não aberta nesta versão)
-            continue
-    return valores
-
-
-def total_do_mes(workspace: Path, hoje: datetime.date) -> float:
-    """Gasto do mês somando todas as matérias do workspace (o teto é do usuário, não da matéria)."""
-    inicio = hoje.replace(day=1).isoformat()
-    return round(sum(v or 0 for v in _por_materia(
-        workspace, "SELECT sum(custo_brl) FROM mensagem WHERE criada_em >= ?", (inicio,))), 4)
-
-
-def estimativa(workspace: Path) -> float:
-    """Quanto uma resposta deve custar: o maior custo entre as 10 últimas respostas (o teto erra para o lado seguro)."""
-    recentes = _por_materia(workspace, "SELECT custo_brl FROM mensagem WHERE autor = 'agente' AND custo_brl > 0 "
-                                        "ORDER BY criada_em DESC, id DESC LIMIT 10", ())
-    return max(recentes) if recentes else _ESTIMATIVA_PADRAO
 
 
 def _rotulo(con: sqlite3.Connection, alvo: str) -> str:

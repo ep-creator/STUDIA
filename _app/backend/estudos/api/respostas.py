@@ -390,6 +390,16 @@ class EstadoAgente(TypedDict):
     modelo: str
     total_mes: float
     teto: float
+    teto_rigido: bool        # passar do teto bloqueia (sem "confirmar para continuar")
+    chave_bloqueada: bool    # a tela não troca a chave (instância patrocinada)
+
+
+class Saude(TypedDict):
+    status: str
+    data_local: str
+    hora_local: str
+    fuso: str
+    offset: str
 
 
 class EstadoAuth(TypedDict):

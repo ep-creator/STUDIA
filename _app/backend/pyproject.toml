@@ -14,7 +14,6 @@ dependencies = [
     "pymupdf>=1.24",
     "python-multipart>=0.0.12",
     "numpy>=2.0",
-    "fastembed>=0.5",
     "httpx>=0.27",
     "sympy>=1.13",
     "scipy>=1.14",
@@ -22,12 +21,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3"]
+# Busca por sentido (desligada por padrão em config.toml): fora da imagem do servidor, que não usa o ONNX Runtime.
+embeddings = ["fastembed>=0.5"]
 
 [tool.setuptools.packages.find]
 include = ["estudos*"]
 
 [tool.setuptools.package-data]
-estudos = ["db/migracoes/*.sql"]
+# Tudo que o código lê por __file__ tem de estar aqui, senão some numa instalação que não seja editável.
+estudos = ["db/migracoes/*.sql", "agente/papeis/*.md", "avaliacao/gabaritos/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

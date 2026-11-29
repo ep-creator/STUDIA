@@ -51,6 +51,8 @@ _app/backend/tests/fixtures/paginas/
 _app/.segredos.toml
 # Conta pessoal e segredo de sessão (acesso remoto): nunca no repositório
 _app/.conta.toml
+# Gasto do assistente (fica fora das matérias para o teto não zerar quando uma é apagada)
+_app/gasto_ia.db
 # Atalho local do Windows
 _app/.locks.lnk
 
@@ -64,3 +66,8 @@ _app/.locks.lnk
 # Sistema de design do Impeccable (DESIGN.md em versão técnica); a config local fica só no PC
 !/.impeccable/
 .impeccable/config.local.json
+
+# Servidor: commit da imagem no ar (escrito pelo _app/servidor/deploy.sh)
+/.versao
+# Saída de "uv build"
+_app/backend/build/
