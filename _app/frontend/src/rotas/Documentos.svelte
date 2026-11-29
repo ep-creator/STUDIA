@@ -170,17 +170,20 @@
 </script>
 
 <h1 class="titulo-tela">Biblioteca</h1>
-<div class="documentos">
+<div class="documentos" class:com-leitura={!!(documento || fonte)}>
   <aside>
     <ListaDocumentos documentos={painel.documentos} {fontes} {selecao} onselecionar={(s) => { paginaInicial = 1; selecionar(s) }} />
   </aside>
 
   <section class="leitor" bind:this={leitor}>
+    {#if documento || fonte}
+      <button class="acao-texto voltar-lista" onclick={() => selecionar(null)}>← Biblioteca</button>
+    {/if}
     {#if documento}
       <header>
         <h2>{documento.titulo}</h2>
         <div class="acoes">
-          {#if documento.secao_id !== null && !editando}
+          {#if documento.secao_id !== null && !editando && documento.tipo !== 'resumo'}
             <button class="acao-suave" onclick={() => abrirNoPainel(`secao:${documento!.secao_id}`, 'resumidor', 'resumir')}>Resumir a seção</button>
           {/if}
           {#if !editando}<button class="acao-texto" onclick={() => (editando = true)}>editar</button>{/if}
@@ -238,4 +241,14 @@
     border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio);
   }
   .sugestao span { margin-right: auto; }
+  .voltar-lista { display: none; margin-bottom: 0.75rem; font-size: 0.92rem; }
+  @media (max-width: 900px) {
+    .documentos { grid-template-columns: 1fr; }
+    aside, .leitor { overflow: visible; padding-right: 0; }
+    .documentos.com-leitura aside { display: none; }
+    .voltar-lista { display: inline-block; }
+  }
+  @media (max-width: 640px) {
+    .titulo-tela { font-size: 1.75rem; }
+  }
 </style>

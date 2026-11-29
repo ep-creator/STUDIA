@@ -94,6 +94,7 @@ O passo a passo de cada tela está no **[Guia de uso](docs/guia.md)**.
 | Página | O que tem |
 |---|---|
 | **[Guia de uso](docs/guia.md)** | abrir, criar uma matéria, cada tela, busca, desfazer e o assistente |
+| **[Tablet e celular](docs/acesso-movel.md)** | usar no Android por qualquer Wi-Fi (conta + túnel) e mandar fotos/prints para a IA |
 | **[A ideia do projeto](docs/ideia.md)** | o experimento de construir tudo com IA, os princípios e o método de trabalho |
 | **[Tecnologia e evolução](docs/tecnologia.md)** | a stack, como cada peça funciona e como a tecnologia mudou, inclusive por que o RAG ficou menor |
 

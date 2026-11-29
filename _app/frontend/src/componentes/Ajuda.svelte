@@ -37,6 +37,7 @@
     ['Alt I', 'abrir ou fechar a IA da matéria'],
     ['1 · 2 · 3 · 0', 'em Praticar: acertei · errei · dúvida · limpar, na questão aberta'],
     ['N', 'em Praticar: a próxima questão ainda não feita'],
+    ['← →', 'em Praticar: a questão anterior e a próxima (na sessão, as dela)'],
     ['setas', 'na grade de Praticar: andar entre as questões'],
     ['Ctrl Z', 'desfazer a última alteração'],
     ['?', 'esta ajuda'],
@@ -55,7 +56,7 @@
     ['14.1, 15.4', 'seção do livro; a lista com o mesmo código é a dos exercícios dela'],
     ['L5', 'lista da turma (Lista 5)'],
     ['principais · reforço', 'as duas linhas de questões de cada lista'],
-    ['✓ ✗ ?', 'acertei, errei, dúvida; nos números, traço cheio, duplo e tracejado'],
+    ['✓ ✗ ?', 'acertei, errei, dúvida; nos números, traço cheio, duplo e tracejado (pontilhado: resolvida por você, sem marca)'],
   ]
 </script>
 

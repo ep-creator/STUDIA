@@ -31,5 +31,6 @@ export function erro(e: unknown): void {
     void verificarMotor()
     return
   }
+  if (e instanceof ErroApi && e.status === 401) return
   adicionar(e instanceof ErroApi || e instanceof Error ? e.message : String(e), 'erro')
 }

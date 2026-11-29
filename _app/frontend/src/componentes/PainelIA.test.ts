@@ -18,7 +18,9 @@ function motor(opcoes: { chave?: boolean; respostas?: unknown[][]; historicoTopo
   const respostas = [...(opcoes.respostas ?? [])]
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const metodo = init.method ?? 'GET'
-    pedidos.push({ metodo, url, corpo: init.body ? JSON.parse(String(init.body)) : null })
+    const corpo = init.body instanceof FormData ? '[FormData]' : init.body ? JSON.parse(String(init.body)) : null
+    pedidos.push({ metodo, url, corpo })
+    if (url.includes('/agente/anexos')) return json({ caminho: 'anexos_ia/20261127-abc123.png', mime: 'image/png', tamanho: 120 })
     if (url.includes('/agente/conversa/recomecar')) return json({ id: 2, alvo: 'questao:5', papel: 'tutor', mensagens: [] })
     if (url.includes('/agente/conversa')) return json({ id: 1, alvo: 'questao:5', papel: 'tutor', mensagens: [] })
     if (url.endsWith('/api/agente/estado')) return json({ chave_configurada: opcoes.chave ?? true, modelo: 'gemini', total_mes: 1.5, teto: 20 })
@@ -266,4 +268,19 @@ test('na questão, a conversa já gravada começa recolhida: reabrir não entreg
   expect(screen.queryByText(/16\/15/)).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'ver' }))
   expect(screen.getByText(/16\/15/)).toBeInTheDocument()
+})
+
+test('anexar foto/print faz upload, mostra prévia e envia anexos sem precisar de texto', async () => {
+  motor({ respostas: [RESPOSTA] })
+  const { container } = abrir()
+  const entrada = container.querySelector('input[type="file"]') as HTMLInputElement
+  const arquivo = new File(['png'], 'resolucao.png', { type: 'image/png' })
+  await userEvent.upload(entrada, arquivo)
+  expect(await screen.findByAltText('resolucao.png')).toBeInTheDocument()
+  const enviarBtn = screen.getByRole('button', { name: /Enviar/ })
+  expect(enviarBtn).toBeEnabled()
+  await userEvent.click(enviarBtn)
+  await waitFor(() => expect(pedidos.find((p) => p.url.includes('/agente/mensagem'))?.corpo)
+    .toEqual({ alvo: 'questao:5', papel: 'tutor', confirmado: false, anexos: ['anexos_ia/20261127-abc123.png'] }))
+  expect(await screen.findByText(/Use polares/)).toBeInTheDocument()
 })

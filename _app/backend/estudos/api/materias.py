@@ -3,7 +3,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends
 
-from estudos import resumo
+from estudos import progresso, resumo
 from estudos.api.deps import obter_settings
 from estudos.api.esquemas import MateriaCriar
 from estudos.api.respostas import MateriaApagada, MateriaCriada, ResumoMateria
@@ -28,6 +28,7 @@ def listar(settings: Settings = Depends(obter_settings)) -> list[ResumoMateria]:
                 "uid": m.uid, "nome": m.nome, "periodo": materia.obter(con).periodo,
                 "unidades": resumo.total_unidades(con), "proxima_prova": resumo.proxima_prova(con, hoje),
                 "importacoes_pendentes": resumo.importacoes_pendentes(con),
+                "sessao": progresso.sessao_em_foco(con, hoje),
             })
     return saida
 

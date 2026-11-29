@@ -9,6 +9,7 @@
   import { pedido } from '../estado/pedido.svelte'
   import { renderizarFormula } from '../markdown'
   import { montarHash, type Area } from './rota'
+  import { abrirNoPainel } from '../estado/ia.svelte'
 
   let { uid, topico, versao }: { uid: string; topico: number; versao: unknown } = $props()
 
@@ -110,7 +111,12 @@
           <button class="acao-texto editar" onclick={() => abrirDocumento(corpo!.id)}>Abrir na Biblioteca</button>
         {:else if aberto === null}
           <p class="sem-resumo">Este tópico ainda não tem resumo.</p>
-          <p class="suave">Escreva um na Biblioteca ou peça à IA (Resumir a seção).</p>
+          <p class="suave">Escreva um na Biblioteca ou peça à IA.</p>
+          {#if dados.secoes.length}
+            <button class="acao-suave pedir" onclick={() => abrirNoPainel(`secao:${dados!.secoes[0].secao_id}`, 'resumidor')}>
+              Pedir à IA o resumo da {dados.secoes[0].codigo}
+            </button>
+          {/if}
           <a class="acao-texto" href={href('documentos', dados.unidade)}>Abrir a Biblioteca</a>
         {:else}
           <p class="suave">Carregando o resumo…</p>
@@ -174,6 +180,7 @@
   h1 { font-size: 2.2rem; line-height: 1.15; margin: 0; }
   .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.4rem; margin: 0; font-size: 0.95rem; }
   .meta .acao-texto { color: var(--texto); }
+  .pedir { justify-self: start; margin: 0.2rem 0 0.5rem; }
   .comecar { justify-self: start; margin-top: 0.5rem; padding: 0.4rem 1.2rem; }
   .estado { color: var(--suave); }
   .estado.hoje { color: var(--destaque-texto); font-weight: 500; }
@@ -217,5 +224,11 @@
   .notas { font-size: 0.9rem; }
   .resolucoes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }
 
-  @media (max-width: 1100px) { .colunas { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) {
+    .colunas { grid-template-columns: 1fr; }
+    .apoio { position: static; max-height: none; overflow: visible; padding-right: 0; }
+  }
+  @media (max-width: 640px) {
+    h1 { font-size: 1.75rem; }
+  }
 </style>

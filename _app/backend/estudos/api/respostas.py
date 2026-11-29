@@ -36,6 +36,16 @@ class MateriaApagada(TypedDict):
     movida_para: str     # ex.: "_lixeira/Sistemas Digitais (2026-10-30 14-02-11)"
 
 
+class SessaoEmFoco(TypedDict):
+    id: int
+    codigo: str
+    titulo: str
+    data: str | None
+    unidade: int
+    total: int                  # questões da sessão
+    trabalhadas: int
+
+
 class ResumoMateria(TypedDict):
     uid: str
     nome: str
@@ -43,6 +53,7 @@ class ResumoMateria(TypedDict):
     unidades: int
     proxima_prova: ProximaProva | None
     importacoes_pendentes: int
+    sessao: SessaoEmFoco | None  # a sessão de hoje ou a próxima do plano (a mesma que a tela Hoje da matéria mostra)
 
 
 class MateriaCriada(TypedDict):
@@ -346,6 +357,13 @@ class MensagemSaida(TypedDict):
     texto: str
     custo_brl: float
     criada_em: str
+    anexos: list[str]
+
+
+class AnexoEnviado(TypedDict):
+    caminho: str
+    mime: str
+    tamanho: int
 
 
 class ConversaResumo(TypedDict):
@@ -374,6 +392,16 @@ class EstadoAgente(TypedDict):
     teto: float
 
 
+class EstadoAuth(TypedDict):
+    remoto: bool
+    conta_configurada: bool
+    autenticado: bool
+    acesso_liberado: bool
+    local: bool
+    usuario: str | None
+    nome: str | None
+
+
 class ExercicioLivro(TypedDict):
     exercicio: Resultado
     resposta: Resultado | None       # do gabarito do livro, quando há
@@ -397,5 +425,5 @@ __all__ = [
     "Criado", "Ok", "ResumoMateria", "MateriaCriada", "Painel", "Marcado", "FonteResumo", "DocumentoComCorpo",
     "DetalheHistorico", "Desfeito", "ImportacaoSaida", "ResumoImportacao", "ResultadoBusca", "TextoSecao",
     "SecaoLivro", "GrupoHistorico", "ResumoSincronizacao", "ExercicioLivro", "ConversaSaida", "PacoteContexto",
-    "EstadoAgente",
+    "EstadoAgente", "EstadoAuth", "AnexoEnviado",
 ]

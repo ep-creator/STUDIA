@@ -83,6 +83,7 @@ html, body {
   font-family: var(--fonte-texto);
   font-size: 16px;   /* sessões longas de leitura: 16 px de base (rótulos a 0.7rem ficam acima de 11 px) */
   line-height: 1.5;
+  overflow-x: clip;
 }
 
 h1, h2, h3 { font-family: var(--fonte-titulo); font-weight: 500; margin: 0 0 0.5rem; }
@@ -106,10 +107,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .acao-forte:hover:not(:disabled) { background: var(--destaque); color: var(--texto-sobre-destaque); }
 .acao-texto:disabled, .acao-suave:disabled, .acao-forte:disabled { opacity: 0.5; cursor: default; }
 
-/* Linha com ações que só aparecem ao passar o mouse ou com foco do teclado */
+/* Linha com ações que só aparecem ao passar o mouse ou com foco do teclado (em toque ficam sempre acessíveis) */
 .linha-acoes .acoes-linha { opacity: 0; transition: opacity var(--transicao); }
 .linha-acoes:hover .acoes-linha, .linha-acoes:focus-within .acoes-linha,
 .linha-acoes:has([aria-expanded='true']) .acoes-linha { opacity: 1; }
+@media (hover: none), (pointer: coarse) {
+  .linha-acoes .acoes-linha { opacity: 1; }
+  .acao-suave, .acao-forte { min-height: 2.3rem; display: inline-flex; align-items: center; justify-content: center; }
+}
 
 .rotulo { font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--suave); }
 /* texto corrido longo (resumos, documentos, resoluções): no máximo ~70 caracteres por linha */

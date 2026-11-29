@@ -61,10 +61,9 @@
   <button class="acao-texto nova-sessao" onclick={() => (editando = {})}>+ sessão</button>
 </header>
 
-{#if editando}
-  {#key editando}
-    <EditorSessao sessao={editando} listas={painel.listas} onsalvar={salvar} oncancelar={fechar} />
-  {/key}
+<!-- sessão nova: o editor no alto; editar uma existente abre o editor na linha dela (ver LinhaDoTempo) -->
+{#if editando && !editando.id}
+  <EditorSessao sessao={editando} listas={painel.listas} onsalvar={salvar} oncancelar={fechar} />
 {/if}
 
 {#if itens.length === 0}
@@ -74,12 +73,18 @@
     {itens}
     {progresso}
     onfeito={(s) => void executar(() => requisitar('PATCH', `${base}/${s.id}`, { feito: !s.feito }))}
-    oneditar={(s) => (editando = s)}
+    oneditar={(s) => (editando = editando?.id === s.id ? null : s)}
     {hrefPraticar}
-  />
+    editando={editando?.id ?? null}
+  >
+    {#snippet editor(s: Sessao)}
+      <EditorSessao sessao={s} listas={painel.listas} onsalvar={salvar} oncancelar={fechar} />
+    {/snippet}
+  </LinhaDoTempo>
 {/if}
 
 <style>
-  .cabecalho { display: flex; align-items: baseline; gap: 1.2rem; }
+  .cabecalho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.2rem; }
   h1 { font-size: 2.2rem; margin: 0 0 0.6rem; }
+  @media (max-width: 640px) { h1 { font-size: 1.75rem; } }
 </style>

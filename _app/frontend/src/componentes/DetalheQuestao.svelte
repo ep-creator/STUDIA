@@ -5,6 +5,7 @@
   // e não dá para confiar nele. A resolução continua escondida até a aba ser aberta.
   import { API_BASE, requisitar, urlArquivo } from '../api/cliente'
   import { caminhoDaFonte } from '../estado/fontes'
+  import { semTituloRepetido } from '../apresentacao'
   import type { Documento, DocumentoComCorpo, ExercicioLivro, Formula, ListaComQuestoes, Questao, SecaoVinculada } from '../api/tipos'
   import { erro } from '../estado/avisos.svelte'
   import { SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
@@ -12,13 +13,15 @@
   import PainelIA from './PainelIA.svelte'
   import Markdown from './Markdown.svelte'
 
-  let { uid, lista, questao, marca, secao, resolucao = null, formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
+  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
     uid: string
     lista: ListaComQuestoes
     questao: Questao
     marca: Marca
     secao: SecaoVinculada | null
     resolucao?: Documento | null
+    resumo?: Documento | null   // o resumo da seção da lista: abre numa aba, para consultar sem sair da questão
+    hrefResumo?: string         // o mesmo resumo na Biblioteca (para ler inteiro, com a largura toda)
     formulas?: Formula[]
     onmarcar: (questaoId: number, marca: Marca) => void
     onproxima?: () => void
@@ -27,7 +30,7 @@
   } = $props()
 
   const NOMES: Record<string, string> = { ok: 'Acertei', err: 'Errei', dub: 'Dúvida' }
-  type Aba = 'ajuda' | 'resposta' | 'resolucao' | 'formulas'
+  type Aba = 'ajuda' | 'resposta' | 'resolucao' | 'resumo' | 'formulas'
   let aba = $state<Aba>('ajuda')
 
   // trocar de questão volta para a ajuda e esconde de novo a resolução
@@ -52,8 +55,24 @@
       .finally(() => { if (questao.id === q.id) procurandoLivro = false })
   })
 
+  // o texto do resumo: lido ao abrir a aba e guardado enquanto o resumo for o mesmo (questões da mesma seção)
+  let corpoResumo = $state<string | null>(null)
+  $effect(() => {
+    void resumo?.id
+    corpoResumo = null
+  })
+
   async function abrir(nova: Aba) {
     aba = nova
+    if (nova === 'resumo' && resumo && corpoResumo === null) {
+      try {
+        corpoResumo = (await requisitar<DocumentoComCorpo>('GET', `/api/materias/${uid}/documentos/${resumo.id}`)).corpo
+      } catch (e) {
+        aba = 'ajuda'
+        erro(e)
+      }
+      return
+    }
     if (nova !== 'resolucao' || corpo !== null || !resolucao) return
     try {
       corpo = (await requisitar<DocumentoComCorpo>('GET', `/api/materias/${uid}/documentos/${resolucao.id}`)).corpo
@@ -104,11 +123,15 @@
 
   // só a página, na largura da coluna: sem a barra e a coluna de miniaturas do leitor de PDF do navegador
   const pdf = (pagina: number) => `${urlArquivo(uid, secao!.caminho, pagina)}&toolbar=0&navpanes=0&view=FitH`
+  const paginaImagem = (pagina: number) => `${API_BASE}/api/materias/${encodeURIComponent(uid)}/fontes/${secao!.fonte_id}/pagina/${pagina}`
+  const ehMovel = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && window.innerWidth <= 1024))
 
   const abas = $derived.by(() => {
     const lista: [Aba, string][] = [['ajuda', 'Ajuda da IA']]
     if (doLivro?.resposta) lista.push(['resposta', 'Resposta do livro'])
     if (resolucao) lista.push(['resolucao', resolucao.origem === 'agente' ? 'Resolução da IA' : 'Sua resolução'])
+    if (resumo) lista.push(['resumo', 'Resumo'])
     if (formulas.length) lista.push(['formulas', `Fórmulas (${formulas.length})`])
     return lista
   })
@@ -135,7 +158,7 @@
             onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></span>
         {/key}
         {#if pdfDaLista}
-          <figcaption class="suave"><a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">a lista inteira ↗</a></figcaption>
+          <figcaption class="suave">Lista · <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">lista inteira ↗</a></figcaption>
         {/if}
       </figure>
     {:else if enunciado}
@@ -160,9 +183,13 @@
       <div class="do-livro">
         <span class="rotulo">Exercício {questao.rotulo} no livro · p. {paginaLivro}</span>
         <a class="acao-texto" href={urlArquivo(uid, secao!.caminho, paginaLivro)} target="_blank" rel="noopener">Abrir em outra aba ↗</a>
-        {#key paginaLivro}
-          <iframe class="pagina" title={`Página ${paginaLivro} do livro, com o exercício ${questao.rotulo}`} src={pdf(paginaLivro)}></iframe>
-        {/key}
+        {#if ehMovel}
+          <div class="folha-pagina"><img src={paginaImagem(paginaLivro)} alt={`Página ${paginaLivro} do livro, com o exercício ${questao.rotulo}`} /></div>
+        {:else}
+          {#key paginaLivro}
+            <iframe class="pagina" title={`Página ${paginaLivro} do livro, com o exercício ${questao.rotulo}`} src={pdf(paginaLivro)}></iframe>
+          {/key}
+        {/if}
       </div>
     {:else if procurandoLivro}
       <p class="suave procurando">Procurando o exercício no livro…</p>
@@ -199,7 +226,11 @@
         </figure>
       {:else if paginaResposta && secao}
         <span class="suave">Respostas do livro · p. {paginaResposta} (procure o {questao.rotulo})</span>
-        <iframe class="pagina" title={`Página ${paginaResposta} das respostas do livro`} src={pdf(paginaResposta)}></iframe>
+        {#if ehMovel}
+          <div class="folha-pagina"><img src={paginaImagem(paginaResposta)} alt={`Página ${paginaResposta} das respostas do livro`} /></div>
+        {:else}
+          <iframe class="pagina" title={`Página ${paginaResposta} das respostas do livro`} src={pdf(paginaResposta)}></iframe>
+        {/if}
       {:else}
         <p>{doLivro.resposta.trecho}</p>
       {/if}
@@ -207,6 +238,13 @@
   {:else if aba === 'resolucao' && resolucao}
     <div role="tabpanel" id="painel-resolucao" aria-labelledby="aba-resolucao" class="texto">
       {#if corpo === null}<p class="suave">Carregando…</p>{:else}<Markdown texto={corpo} contas />{/if}
+    </div>
+  {:else if aba === 'resumo' && resumo}
+    <div role="tabpanel" id="painel-resumo" aria-labelledby="aba-resumo" class="texto resumo">
+      {#if corpoResumo === null}<p class="suave">Carregando…</p>{:else}
+        <p class="suave origem">{resumo.titulo} · <a class="acao-texto" href={hrefResumo}>abrir na Biblioteca</a></p>
+        <Markdown texto={semTituloRepetido(corpoResumo, resumo.titulo)} rebaixar={2} />
+      {/if}
     </div>
   {:else if aba === 'formulas'}
     <div role="tabpanel" id="painel-formulas" aria-labelledby="aba-formulas" class="texto formulas">
@@ -265,6 +303,9 @@
   .do-livro .acao-texto { font-size: 0.88rem; }
   /* a página do livro, no lugar do texto extraído: é onde o exercício está escrito direito */
   .pagina { grid-column: 1 / -1; width: 100%; height: min(34rem, 47vh); border: 1px solid var(--fio); border-radius: var(--raio); background: #fff; }
+  .folha-pagina { grid-column: 1 / -1; background: #f7f1e6; border-radius: var(--raio); padding: 0.4rem; }
+  .folha-pagina img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
+  :global([data-tema='editorial-escuro']) .folha-pagina { filter: brightness(0.94); }
   .procurando { margin: 0.8rem 0 0; font-size: 0.9rem; }
   .livro p { margin: 0; }
   .formula { padding: 0.5rem 0; border-top: 1px solid var(--fio); }
@@ -272,4 +313,14 @@
   .formula h3 { margin: 0 0 0.3rem; font-family: var(--fonte-texto); font-weight: 500; font-size: 0.95rem; }
   .tex { overflow-x: auto; }
   a.acao-texto { justify-self: start; }
+
+  @media (hover: none), (pointer: coarse) {
+    .teclas { display: none; }
+    .marca { padding: 0.35rem 0.25rem; }
+  }
+  @media (max-width: 720px) {
+    .teclas { display: none; }
+    .abas { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.2rem; }
+    .abas button { white-space: nowrap; }
+  }
 </style>

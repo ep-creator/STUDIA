@@ -189,4 +189,11 @@
   .vazia p { margin: 0; }
   .motivo { font-family: var(--fonte-titulo); font-size: 1.15rem; }
   .botoes { display: flex; gap: 1.1rem; align-items: center; margin-top: 0.4rem; }
+  @media (max-width: 900px) {
+    .importacao { grid-template-columns: 1fr; gap: 1.5rem; }
+    .proposta { position: static; max-height: none; border-left: 0; padding-left: 0; border-top: 1px solid var(--fio); padding-top: 1.25rem; }
+  }
+  @media (max-width: 640px) {
+    h1 { font-size: 1.75rem; }
+  }
 </style>

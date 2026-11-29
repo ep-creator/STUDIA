@@ -176,10 +176,17 @@
                 <dt>Resumo</dt>
                 <dd><button class="acao-texto" aria-label={`Resumo: ${r.titulo}`} onclick={() => abrirResumo(r.id, sessao.unidade)}>{r.titulo}</button></dd>
               {/each}
+              {#if sessao.resumos.length === 0 && sessao.secoes.length}
+                <dt>Resumo</dt>
+                <dd class="suave">
+                  ainda não há ·
+                  <button class="acao-texto" onclick={() => abrirNoPainel(`secao:${sessao.secoes[0].secao_id}`, 'resumidor')}>pedir à IA</button>
+                </dd>
+              {/if}
               {#if sessao.formulas.length}
                 <dt>Fórmulas</dt>
                 <dd>
-                  <a class="acao-texto" href={href('formulario', sessao.unidade)}>
+                  <a class="acao-texto" href={href('formulario', sessao.unidade)} onclick={() => (pedido.formulas = sessao.formulas.map((f) => f.id))}>
                     {plural(sessao.formulas.length, 'fórmula', 'fórmulas')}{codigosSessao ? ` da ${codigosSessao}` : ''}
                   </a>
                 </dd>
@@ -208,16 +215,20 @@
             {#if dados.atrasadas.length}
               <!-- sem culpa e sem fila de códigos: um número e um caminho; o plano mostra sessão por sessão -->
               <p class="atrasadas">
-                <a class="acao-texto" href={href('cronograma')}
-                  title={dados.atrasadas.map((s) => `${s.codigo} ${s.titulo} (${s.faltam})`).join(' · ')}>
-                  {plural(questoesAtrasadas, 'questão ficou', 'questões ficaram')} de {plural(dados.atrasadas.length, 'sessão passada', 'sessões passadas')} →
+                <span class="suave" title={dados.atrasadas.map((s) => `${s.codigo} ${s.titulo} (${s.faltam})`).join(' · ')}>
+                  {plural(questoesAtrasadas, 'questão ficou', 'questões ficaram')} de {plural(dados.atrasadas.length, 'sessão passada', 'sessões passadas')}:
+                </span>
+                <!-- a mais antiga primeiro (a ordem do plano); feita ela, a faixa da sessão aponta a seguinte -->
+                <a class="acao-texto" href={montarHash({ tela: 'materia', uid, unidade: dados.unidade, area: 'listas', sessao: dados.atrasadas[0].id })}>
+                  recuperar pela {dados.atrasadas[0].codigo} →
                 </a>
+                <a class="acao-texto suave" href={href('cronograma')}>ver no plano</a>
               </p>
             {/if}
           </section>
         {:else if dados.prova_passada}
           <section class="sessao" aria-label="Sessão">
-            <p class="sem-sessao">A prova da {nomeUnidade(dados.unidade ?? 0)} foi na {dataCurta(dados.prova_passada, null)}.</p>
+            <p class="sem-sessao">A prova da {nomeUnidade(dados.unidade ?? 0)} foi em {dataCurta(dados.prova_passada, null).split(' ')[1]} ({dataCurta(dados.prova_passada, null).split(' ')[0]}).</p>
             <p class="suave">{revisarDaUnidade.length ? 'Esta unidade terminou: o que ficou para revisar está logo abaixo.' : 'Esta unidade terminou.'}</p>
             {#if dados.unidade_atual !== null && dados.unidade_atual !== dados.unidade}
               <a class="acao-suave comecar" href={href('painel', dados.unidade_atual)}>Ir para a {nomeUnidade(dados.unidade_atual)}</a>
@@ -371,6 +382,7 @@
   .comecar { justify-self: start; margin-top: 0.6rem; padding: 0.4rem 1.2rem; }
   .atrasadas { margin: 0.5rem 0 0; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; align-items: baseline; font-size: 0.92rem; }
   .atrasadas .acao-texto { color: var(--texto); }
+  .atrasadas .acao-texto.suave { color: var(--suave); }
   .sem-sessao { margin: 0; font-family: var(--fonte-titulo); font-size: 1.3rem; }
 
   /* números de questão: o mesmo gesto da grade de Praticar */
@@ -419,4 +431,16 @@
 
 
   @media (max-width: 1100px) { .colunas { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .hoje { gap: 1.5rem; }
+    h1 { font-size: 1.8rem; }
+    .titulo { font-size: 1.55rem; }
+    .prova { margin-left: 0; }
+    .material { grid-template-columns: 1fr; gap: 0.25rem 0; }
+    .material dt { padding-top: 0.35rem; }
+  }
+  @media (hover: none), (pointer: coarse) {
+    .dica-ajuda { display: none; }
+    .numero { padding: 0.25rem 0.35rem; min-width: 1.9rem; }
+  }
 </style>

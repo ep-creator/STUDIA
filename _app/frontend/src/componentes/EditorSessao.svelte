@@ -20,11 +20,14 @@
   const alternar = (id: number) => (escolhidas = escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id])
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
   class="editor"
+  onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); oncancelar() } }}
   onsubmit={(e) => { e.preventDefault(); onsalvar({ codigo: codigo.trim(), data: data || null, foco_md: foco, questao_ids: escolhidas }) }}
 >
-  <label>Nome da sessão <input bind:value={codigo} required placeholder="Ex.: P1, Revisão 14.3" /></label>
+  <!-- svelte-ignore a11y_autofocus -->
+  <label>Nome da sessão <input bind:value={codigo} required placeholder="Ex.: P1, Revisão 14.3" autofocus /></label>
   <label>Data <input type="date" bind:value={data} /></label>
   <label class="largo">Foco <textarea rows="2" bind:value={foco} placeholder="O que estudar (aceita Markdown e $fórmulas$)"></textarea></label>
   {#if listas.length}

@@ -64,10 +64,10 @@ test('editando, a seção não pode ser trocada (trocar regravaria o .md e perde
   expect(screen.queryByRole('button', { name: /^Seção do livro/ })).not.toBeInTheDocument()
 })
 
-test('"Resumir a seção" abre o resumidor da seção no painel', async () => {
+test('"Resumir a seção" abre o resumidor da seção no painel (num texto que não é o próprio resumo)', async () => {
   const { ia } = await import('../estado/ia.svelte')
   motor()
-  const comSecao = { ...resumo, secao_id: 42, secao_codigo: '14.7' }
+  const comSecao = { ...resumo, tipo: 'resolucao', secao_id: 42, secao_codigo: '14.7' }
   render(Documentos, { painel: painel({ documentos: [comSecao] }) })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const json = (dados: unknown) => new Response(JSON.stringify(dados), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -87,4 +87,19 @@ test('não há botão de criar documento à mão', async () => {
   await screen.findByRole('button', { name: 'Extremos' })
   expect(screen.queryByRole('button', { name: /novo documento/i })).toBeNull()
   expect(screen.queryByLabelText('Título do documento')).toBeNull()
+})
+
+test('num resumo já ligado à seção não há "Resumir a seção" (ele já é o resumo)', async () => {
+  motor()
+  const comSecao = { ...resumo, secao_id: 42, secao_codigo: '14.7' }
+  render(Documentos, { painel: painel({ documentos: [comSecao] }) })
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const json = (dados: unknown) => new Response(JSON.stringify(dados), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.endsWith('/documentos/7')) return json({ ...comSecao, corpo: '# Extremos', versao: 'v1' })
+    if (url.endsWith('/fontes') || url.endsWith('/secoes')) return json([])
+    return json({ ligados: 0 })
+  }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Extremos' }))
+  await screen.findByRole('button', { name: /editar/i })
+  expect(screen.queryByRole('button', { name: /Resumir a seção/ })).toBeNull()
 })

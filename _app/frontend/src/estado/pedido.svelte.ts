@@ -5,7 +5,8 @@ export const pedido = $state<{
   documento: number | null
   fonte: { id: number; pagina: number | null } | null
   ancora: string | null
-}>({ questao: null, documento: null, fonte: null, ancora: null })
+  formulas: number[] | null   // fórmulas a mostrar em destaque na folha (as da sessão, vindas de Hoje)
+}>({ questao: null, documento: null, fonte: null, ancora: null, formulas: null })
 
 export function consumirQuestao(): number | null {
   const id = pedido.questao

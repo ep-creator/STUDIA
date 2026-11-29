@@ -259,8 +259,8 @@
 <style>
   .fundo { position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / 35%); }
   .busca {
-    position: fixed; z-index: 61; top: 12vh; left: 50%; transform: translateX(-50%); width: min(44rem, calc(100vw - 2rem));
-    max-height: 72vh; display: flex; flex-direction: column; background: var(--cartao); color: var(--texto);
+    position: fixed; z-index: 61; top: 10dvh; left: 50%; transform: translateX(-50%); width: min(44rem, calc(100vw - 1.5rem));
+    max-height: 76dvh; display: flex; flex-direction: column; background: var(--cartao); color: var(--texto);
     border: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); border-radius: var(--raio);
     box-shadow: 0 24px 60px rgb(0 0 0 / 35%); animation: surgir 140ms ease-out; overflow: hidden;
   }

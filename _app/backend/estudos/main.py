@@ -7,19 +7,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from estudos.api import (
-    agente, app_web,
+    agente, app_web, auth,
     cronograma, documentos, fontes, formulas, historico, hoje, importacoes, listas, marcacoes, materias, painel, rag, topicos,
     unidades,
 )
 from estudos.config import Settings
 from estudos.erros import ArquivoGrande, Conflito, DadoInvalido, NaoEncontrado
 from estudos.importacao.pdf import PdfInvalido
-from estudos.seguranca import CaminhoInvalido, OrigemLocalMiddleware
+from estudos.seguranca import AutenticacaoMiddleware, CaminhoInvalido, OrigemLocalMiddleware
 
 ROUTERS = (
-    materias.router, painel.router, hoje.router, marcacoes.router, historico.router, unidades.router, topicos.router,
-    listas.router, cronograma.router, formulas.router, documentos.router, importacoes.router, rag.router, fontes.router,
-    agente.router,
+    auth.router, materias.router, painel.router, hoje.router, marcacoes.router, historico.router, unidades.router,
+    topicos.router, listas.router, cronograma.router, formulas.router, documentos.router, importacoes.router,
+    rag.router, fontes.router, agente.router,
 )
 
 
@@ -37,7 +37,13 @@ async def _erro_validacao(_request: Request, exc: RequestValidationError) -> JSO
 def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="STUDIA", version="2.0.0")
     app.state.settings = settings
-    app.add_middleware(OrigemLocalMiddleware, porta=settings.porta)
+    app.add_middleware(AutenticacaoMiddleware, settings=settings)
+    app.add_middleware(
+        OrigemLocalMiddleware,
+        porta=settings.porta,
+        acesso_remoto=settings.acesso_remoto,
+        hosts_permitidos=settings.hosts_permitidos,
+    )
     app.add_exception_handler(NaoEncontrado, _erro(404))
     app.add_exception_handler(Conflito, _erro(409))
     app.add_exception_handler(DadoInvalido, _erro(422))

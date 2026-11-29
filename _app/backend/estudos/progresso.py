@@ -376,6 +376,18 @@ def proximos(con: sqlite3.Connection, hoje: date, todas: list[dict]) -> list[dic
     return sorted(itens, key=lambda i: (i["data"], i["tipo"] != "sessao", i["hora_inicio"] or ""))
 
 
+def sessao_em_foco(con: sqlite3.Connection, dia: date) -> dict | None:
+    """A sessão que a tela Hoje da matéria mostraria (a de hoje ou a próxima, na unidade atual), resumida para a tela
+    inicial: é o que responde "o que estudar hoje" entre as matérias."""
+    atual = unidades.unidade_atual(con, dia)
+    if atual is None:
+        return None
+    foco = _foco([s for s in sessoes(con, dia) if s["unidade"] == atual.numero], dia)
+    if foco is None:
+        return None
+    return {k: foco[k] for k in ("id", "codigo", "titulo", "data", "unidade", "total", "trabalhadas")}
+
+
 # ---------- a tela ----------
 
 def hoje(con: sqlite3.Connection, dia: date, numero: int | None = None) -> dict:

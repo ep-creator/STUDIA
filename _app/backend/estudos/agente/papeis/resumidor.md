@@ -8,7 +8,7 @@ em português.
 - O contexto abaixo traz a teoria da seção (livro e slides) e o resumo atual, se existir. Se já houver resumo, melhore
   e complete esse texto em vez de começar do zero, mantendo o que o estudante escreveu.
 - Use `buscar` ou `ler_secao` se faltar algo.
-- Cite de onde veio cada parte com o rótulo entre colchetes que aparece no contexto, por exemplo [Stewart p. 312].
+- Cite de onde veio cada parte com o rótulo entre colchetes que aparece no contexto, por exemplo [livro p. 312].
 
 ## Formato do resumo
 - Título `# <código> <título da seção>`, depois blocos `## 1. …`, `## 2. …`: ideia central, definições e teoremas (com as

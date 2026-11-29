@@ -30,7 +30,7 @@ test('vindo da sessão: faixa com as questões dela, abre a primeira ainda por f
   const faixa = screen.getByRole('region', { name: 'Sessão S3' })
   expect(faixa).toHaveTextContent('15.5 Aplicações')
   expect(within(faixa).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['15.5 #18', 'L5 #9'])
-  expect(faixa).toHaveTextContent('0 de 2')
+  expect(faixa).toHaveTextContent('0/2')
   expect(await screen.findByRole('heading', { level: 2, name: '15.5 #18' })).toBeInTheDocument()
 })
 
@@ -44,7 +44,7 @@ test('próxima anda pela sessão, não pela grade', async () => {
 test('N vai para a que falta da sessão; a resolução da IA não conta como feita', async () => {
   render(Listas, { painel: painel({ listas: [l155, l5], sessoes: [S3, S4], marcacoes: { '5': 'ok' }, documentos: [daIA] }), sessao: 1, questao: 5 })
   const faixa = screen.getByRole('region', { name: 'Sessão S3' })
-  expect(faixa).toHaveTextContent('1 de 2')                       // a 18 tem só a resolução da IA: falta
+  expect(faixa).toHaveTextContent('1/2')                          // a 18 tem só a resolução da IA: falta
   await userEvent.keyboard('n')
   expect(screen.getByRole('heading', { level: 2, name: '15.5 #18' })).toBeInTheDocument()
 })
@@ -63,12 +63,21 @@ test('sem sessão no endereço: nenhuma faixa', () => {
   expect(screen.queryByRole('region', { name: /Sessão/ })).toBeNull()
 })
 
-test('na sessão, a grade mostra só as listas dela; a unidade inteira a um clique', async () => {
+test('na sessão, só a questão (a faixa tem as questões dela); sair da sessão volta à grade da unidade', async () => {
   const l9 = lista(30, '15.9', [questao(9, '21', { lista_id: 30 })])
-  render(Listas, { painel: painel({ listas: [l155, l9, l5], sessoes: [S3] }), sessao: 1, questao: 3 })
-  expect(screen.queryByText('15.9')).toBeNull()
-  await userEvent.click(screen.getByRole('button', { name: 'Ver a unidade inteira' }))
-  expect(screen.getByText('15.9')).toBeInTheDocument()
+  const { rerender } = render(Listas, { painel: painel({ listas: [l155, l9, l5], sessoes: [S3] }), sessao: 1, questao: 3 })
+  expect(screen.queryByText('15.9')).toBeNull()                                   // sem a grade
+  expect(screen.getByRole('link', { name: 'sair da sessão' })).toHaveAttribute('href', '#/m/ab/u/1/listas/3')
+  await rerender({ painel: painel({ listas: [l155, l9, l5], sessoes: [S3] }), sessao: null, questao: 3 })
+  expect(screen.getByText('15.9')).toBeInTheDocument()                            // fora da sessão, a grade inteira
+  expect(screen.getByRole('heading', { level: 2, name: '15.5 #18' })).toBeInTheDocument()
+})
+
+test('Praticar aberto sem questão num dia com sessão por fazer entra na sessão', () => {
+  const hoje = new Date()
+  const iso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`
+  render(Listas, { painel: painel({ listas: [l155, l5], sessoes: [sessao(7, 'S7', iso, [2])] }) })
+  expect(location.hash).toBe('#/m/ab/u/1/listas?sessao=7')
 })
 
 test('a última da sessão não é beco: volta às que faltam', async () => {

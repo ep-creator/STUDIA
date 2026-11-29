@@ -1,15 +1,18 @@
 <script lang="ts">
   import { requisitar } from '../api/cliente'
   import type { MateriaApagada, MateriaCriada, ResumoMateria } from '../api/tipos'
-  import { dataPorExtenso, nomeUnidade, provaPerto, proximaProvaGeral, saudacao, textoContagem } from '../apresentacao'
+  import { dataCurta, dataPorExtenso, isoDe, nomeUnidade, provaPerto, proximaProvaGeral, saudacao, textoContagem } from '../apresentacao'
   import Abertura, { deveAbrir } from '../componentes/Abertura.svelte'
   import CartaoMateria from '../componentes/CartaoMateria.svelte'
+  import ConfigurarConta from '../componentes/ConfigurarConta.svelte'
   import EstadoVazio from '../componentes/EstadoVazio.svelte'
   import MenuMais from '../componentes/MenuMais.svelte'
   import Marca from '../componentes/Marca.svelte'
   import SeletorTema from '../componentes/SeletorTema.svelte'
+  import { auth, sair } from '../estado/auth.svelte'
   import { avisar, erro } from '../estado/avisos.svelte'
   import { esquecerMateria } from '../estado/materia.svelte'
+  import { instalarApp, pwa } from '../estado/pwa.svelte'
   import { montarHash } from './rota'
 
   let { materias, onmudou = () => {} }: { materias: ResumoMateria[]; onmudou?: () => void } = $props()
@@ -21,6 +24,12 @@
   let nome = $state('')
 
   const proxima = $derived(proximaProvaGeral(materias, agora))
+  // o que estudar hoje, entre as matérias: as sessões de hoje; sem nenhuma hoje, a próxima de todas
+  const hojeIso = $derived(isoDe(agora))
+  const comSessao = $derived(materias.filter((m) => m.sessao?.data).sort((a, b) => a.sessao!.data!.localeCompare(b.sessao!.data!)))
+  const deHoje = $derived(comSessao.filter((m) => m.sessao!.data === hojeIso))
+  const estudar = $derived(deHoje.length ? deHoje : comSessao.slice(0, 1))
+  const hrefHoje = (m: ResumoMateria) => montarHash({ tela: 'materia', uid: m.uid, unidade: m.sessao!.unidade, area: 'painel' })
   const quando = $derived.by(() => {
     const t = textoContagem(proxima?.proxima_prova ?? null, agora)
     return t === 'hoje' || t === 'amanhã' ? t : `em ${t}`
@@ -55,12 +64,32 @@
 <div class="materias" class:revelado={!abrindo}>
   <nav class="barra">
     <span class="logo" class:escondido={abrindo} bind:this={marca}><Marca tamanho="grande" /></span>
-    <SeletorTema posicao="topo" />
+    <div class="barra-dir">
+      <SeletorTema posicao="topo" />
+      {#if pwa.disponivel}
+        <button class="acao-texto" onclick={() => void instalarApp()}>Instalar app</button>
+      {/if}
+      {#if auth.autenticado}
+        <button class="acao-texto" onclick={() => void sair()}>Sair</button>
+      {/if}
+    </div>
   </nav>
+
+  {#if auth.remoto && auth.local && !auth.conta_configurada}
+    <ConfigurarConta />
+  {/if}
 
   <section class="boas-vindas">
     <h1 class="aparece" style="--i: 0">{saudacao(agora)}.</h1>
     <p class="data aparece suave" style="--i: 1">{dataPorExtenso(agora)}</p>
+    {#each estudar as m (m.uid)}
+      {@const s = m.sessao!}
+      <p class="estudar aparece" style="--i: 2">
+        <span class="suave">{s.data === hojeIso ? 'Hoje' : `Próxima sessão · ${dataCurta(s.data!)}`}:</span>
+        <a href={hrefHoje(m)}><b>{m.nome}</b> · {s.codigo} {s.titulo}</a>
+        {#if s.total}<span class="suave">· {s.trabalhadas ? `${s.trabalhadas} de ${s.total} questões` : s.total === 1 ? '1 questão' : `${s.total} questões`}</span>{/if}
+      </p>
+    {/each}
     <p class="resumo aparece" style="--i: 2">
       {#if proxima?.proxima_prova}
         Próxima prova: <b>{proxima.nome}</b>{proxima.proxima_prova.unidade ? `, ${nomeUnidade(proxima.proxima_prova.unidade)}` : ''}
@@ -71,7 +100,7 @@
         Comece criando a primeira matéria.
       {/if}
       {#each materias.filter((m) => m.importacoes_pendentes > 0) as m (m.uid)}
-        <span class="pendentes">{m.nome}: {m.importacoes_pendentes} {m.importacoes_pendentes === 1 ? 'arquivo' : 'arquivos'} para conferir.</span>
+        <a class="pendentes" href={montarHash({ tela: 'importar', uid: m.uid })}>{m.nome}: {m.importacoes_pendentes} {m.importacoes_pendentes === 1 ? 'arquivo' : 'arquivos'} para conferir →</a>
       {/each}
     </p>
   </section>
@@ -105,7 +134,8 @@
 
 <style>
   .materias { max-width: 62rem; margin: 0 auto; padding: 1.75rem 1.5rem 4rem; }
-  .barra { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4.5rem; }
+  .barra { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 4.5rem; }
+  .barra-dir { display: flex; align-items: center; gap: 1rem; }
   .logo.escondido { visibility: hidden; }
 
   .boas-vindas { margin-bottom: 3.5rem; }
@@ -115,6 +145,12 @@
   .resumo b { color: var(--texto); font-weight: 600; }
   .contagem { font-weight: 600; }
   .contagem.perto { color: var(--destaque-texto); }
+  /* a primeira resposta da tela: o que estudar hoje (ou a próxima sessão), um clique até a sessão */
+  .estudar { margin: 0 0 0.35rem; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: baseline; }
+  .estudar a { color: var(--texto); text-decoration: none; border-bottom: 1px solid var(--fio); }
+  .estudar a:hover { border-bottom-color: var(--destaque); }
+  a.pendentes { text-decoration: none; width: fit-content; }
+  a.pendentes:hover { text-decoration: underline; }
   .pendentes { display: block; margin-top: 0.3rem; color: var(--destaque-texto); font-size: 0.95rem; }
 
   header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }
@@ -133,4 +169,9 @@
   .revelado .aparece { animation: subir 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i) * 70ms); }
   @keyframes subir { from { opacity: 0; transform: translateY(10px); } }
   @media (prefers-reduced-motion: reduce) { .revelado .aparece { animation: none; } }
+  @media (max-width: 640px) {
+    .materias { padding: 1.25rem 1rem 3rem; }
+    .barra { margin-bottom: 2.5rem; }
+    .boas-vindas { margin-bottom: 2.2rem; }
+  }
 </style>

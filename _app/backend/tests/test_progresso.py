@@ -324,3 +324,15 @@ def test_pagina_do_topico_de_hoje_aponta_a_sessao(con, plano):
     assert hoje_["sessao_hoje"]["codigo"] == "S2"
     assert progresso.pagina_topico(con, plano.polares, HOJE)["sessao_hoje"] is None   # tópico de sessão já passada
 
+
+def test_sessao_em_foco_para_a_tela_inicial(con, plano):
+    assert progresso.sessao_em_foco(con, HOJE) == {
+        "id": progresso.sessao_em_foco(con, HOJE)["id"], "codigo": "S2", "titulo": "15.5 Aplicações", "data": "2099-03-10",
+        "unidade": 1, "total": 3, "trabalhadas": 0,
+    }
+    assert progresso.sessao_em_foco(con, date(2099, 3, 9))["codigo"] == "S2"     # sem sessão no dia: a próxima
+
+
+def test_sessao_em_foco_de_materia_vazia(con):
+    assert progresso.sessao_em_foco(con, HOJE) is None
+

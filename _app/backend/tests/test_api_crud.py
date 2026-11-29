@@ -125,6 +125,31 @@ def test_arquivo_inexistente_404(cliente, uid):
     assert cliente.get(f"/arquivos/{uid}/fontes/nada.pdf").status_code == 404
 
 
+def _escrever(pasta, rel, dados=b"x"):
+    alvo = pasta / rel
+    alvo.parent.mkdir(parents=True, exist_ok=True)
+    alvo.write_bytes(dados)
+
+
+def test_arquivo_so_das_pastas_da_tela_e_sem_cache(cliente, uid, tmp_path):
+    pasta = tmp_path / "Cálculo 2"
+    for rel in ("fontes/livros/a.pdf", "conteudo/resumos/r.md", "figuras/f.png", "anexos_ia/2026-11-29-ab.jpg"):
+        _escrever(pasta, rel)
+        r = cliente.get(f"/arquivos/{uid}/{rel}")
+        assert r.status_code == 200, rel
+        assert r.headers["cache-control"] == "private, no-store", rel
+
+
+@pytest.mark.parametrize("rel", ["materia.db", "materia.db-wal", "materia.db-shm", ".indice/indice.db",
+                                 ".versoes/conteudo/r.md/1-1.md", "outra/x.txt", "solto.txt", "fontes"])
+def test_arquivo_interno_da_materia_404(cliente, uid, tmp_path, rel):
+    pasta = tmp_path / "Cálculo 2"
+    if rel != "fontes" and not (pasta / rel).exists():
+        _escrever(pasta, rel)
+    (pasta / "fontes").mkdir(exist_ok=True)
+    assert cliente.get(f"/arquivos/{uid}/{rel}").status_code == 404
+
+
 def test_desfazer_via_api_restaura_topico(api):
     u = api.post("/unidades", {"numero": 1}).json()["id"]
     t = api.post("/topicos", {"unidade_id": u, "titulo": "Limites"}).json()["id"]

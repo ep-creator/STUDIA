@@ -10,6 +10,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from estudos import progresso
 from estudos.rag.busca import Resultado, buscar_modo, exercicio_de, resposta_de
 from estudos.rag.indexador import sincronizar
 from estudos.rag.indice import abrir_indice, indice_desatualizado
@@ -84,8 +85,14 @@ def _indice(con: sqlite3.Connection, raiz: Path, caminho: Path | None = None):
 
 
 def _secao_da_lista(con: sqlite3.Connection, lista_id: int):
-    return con.execute("SELECT s.id, s.codigo, s.titulo FROM lista_secao ls JOIN secao_livro s ON s.id = ls.secao_id "
-                       "WHERE ls.lista_id = ? ORDER BY s.id LIMIT 1", (lista_id,)).fetchone()
+    """A seção ligada à lista; sem ligação direta, a dos tópicos da lista (como em Geometria Analítica, onde as listas
+    se ligam aos tópicos e os tópicos às seções), a confirmada e mais confiável primeiro."""
+    direta = con.execute("SELECT s.id, s.codigo, s.titulo FROM lista_secao ls JOIN secao_livro s ON s.id = ls.secao_id "
+                         "WHERE ls.lista_id = ? ORDER BY s.id LIMIT 1", (lista_id,)).fetchone()
+    return direta or con.execute(
+        "SELECT s.id, s.codigo, s.titulo FROM lista_topico lt JOIN topico_secao ts ON ts.topico_id = lt.topico_id "
+        "JOIN secao_livro s ON s.id = ts.secao_id WHERE lt.lista_id = ? "
+        "ORDER BY ts.confirmado DESC, ts.confianca DESC, s.id LIMIT 1", (lista_id,)).fetchone()
 
 
 def _de_questao(con: sqlite3.Connection, raiz: Path, questao_id: int, caminho: Path | None) -> list[Pedaco]:
@@ -157,12 +164,15 @@ def _geral(con: sqlite3.Connection) -> list[Pedaco]:
         linhas = [f"- Lista {m['codigo']} #{m['rotulo']} ({_NOMES_MARCA[m['estado']]}"
                   f"{', seção ' + m['secao'] if m['secao'] else ''}): {(m['enunciado_md'] or '')[:120]}" for m in marcadas]
         pedacos.append(Pedaco("[marcações]", "\n".join(linhas)))
+    # o estado derivado, o mesmo da tela Hoje (a coluna `status` do tópico ninguém mais atualiza)
     unidade = prova["numero"] if prova else None
-    topicos = con.execute("SELECT t.titulo, t.status FROM topico t JOIN unidade u ON u.id = t.unidade_id "
-                          + ("WHERE u.numero = ? " if unidade else "") + "ORDER BY t.unidade_id, t.ordem",
-                          (unidade,) if unidade else ()).fetchall()
-    if topicos:
-        pedacos.append(Pedaco("[tópicos]", "\n".join(f"- {t['titulo']} ({t['status']})" for t in topicos)))
+    dia = datetime.date.fromisoformat(hoje)
+    linhas = [f"- {t['titulo']} ({t['estado']}, {t['trabalhadas']}/{t['total']} questões trabalhadas)"
+              for u in con.execute("SELECT id FROM unidade " + ("WHERE numero = ? " if unidade else "") + "ORDER BY numero",
+                                   (unidade,) if unidade else ())
+              for t in progresso.topicos(con, u["id"], dia)]
+    if linhas:
+        pedacos.append(Pedaco("[tópicos]", "\n".join(linhas)))
     return pedacos or [Pedaco("[matéria]", "Nenhuma marcação, prova ou tópico cadastrado ainda.")]
 
 

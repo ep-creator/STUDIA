@@ -47,5 +47,4 @@
   .chave { display: grid; gap: 0.5rem; padding: 0.8rem 0.6rem 0; margin-top: 1.2rem; border-top: 1px solid var(--fio); font-size: 0.85rem; }
   .linha { display: flex; align-items: baseline; gap: 0.6rem; color: var(--suave); }
   .linha .acao-texto { margin-left: auto; }
-  .ok { color: var(--ok); }
 </style>

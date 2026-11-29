@@ -80,14 +80,22 @@
     if (atual === null || !ids.includes(atual)) selecionada = untrack(() => ids.find((id) => !trabalhada(id))) ?? ids[0]
   })
 
-  // na sessão, a grade mostra só as listas dela (a unidade inteira fica a um clique)
-  let verUnidade = $state(false)
-  const listasDaGrade = $derived(daSessao && idsSessao.length && !verUnidade
-    ? painel.listas.filter((l) => l.questoes.some((q) => idsSessao.includes(q.id))) : painel.listas)
+  // na sessão, a faixa já mostra as questões dela: a grade da unidade some e a questão ganha a tela; "sair da sessão"
+  // (na faixa) volta à grade com a questão aberta
+  const soQuestao = $derived(!!daSessao && idsSessao.length > 0)
   // sem questão aberta e sem sessão: a sessão de hoje ou a próxima com questões por fazer
   const sugerida = $derived(sessao !== null ? null : painel.sessoes
     .filter((s) => s.data && s.data >= isoDe(new Date()) && s.questao_ids.some((id) => porId.has(id) && !trabalhada(id)))
     .sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''))[0] ?? null)
+
+  $effect(() => {
+    if (sessao !== null || questao !== null || painel.unidade === null) return
+    const s = sugerida
+    if (!s || s.data !== isoDe(new Date()) || untrack(() => selecionada) !== null) return
+    // troca o endereço sem empilhar no histórico (voltar não cai de novo na grade vazia) e avisa o roteador
+    history.replaceState(history.state, '', montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'listas', sessao: s.id }))
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  })
 
   // a ordem: dentro da sessão, anterior e próxima andam pelas questões dela; fora, pela grade
   const ordemGrade = $derived(painel.listas.flatMap((l) => l.questoes.map((q) => q.id)))
@@ -105,6 +113,9 @@
     if (alvo !== undefined) selecionada = alvo
   }
   // fórmulas da seção da lista aberta: pela seção ou pelo código "(15.4)" no título (a mesma regra do motor)
+  // o resumo da seção da lista aberta (o primeiro, se houver mais de um): vai numa aba da questão
+  const resumoDa = (secaoId: number | undefined) =>
+    secaoId === undefined ? null : painel.documentos.find((d) => d.tipo === 'resumo' && d.secao_id === secaoId) ?? null
   const formulasDa = (codigo: string | undefined, secaoId: number | undefined) =>
     codigo === undefined ? [] : painel.formulas.filter((f) => f.secao_id === secaoId || citaSecao(f.titulo, codigo))
 
@@ -165,17 +176,17 @@
       hrefHoje={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'painel' })}
       onabrir={(id) => (selecionada = id)} />
   {/if}
-  <div class="listas">
-    <div class="coluna questoes">
-    {#if daSessao && idsSessao.length}
-      <button class="acao-texto alternar-grade" onclick={() => (verUnidade = !verUnidade)}>
-        {verUnidade ? 'Só as listas da sessão' : 'Ver a unidade inteira'}
-      </button>
+  <div class="listas" class:so-questao={soQuestao} class:com-aberta={!soQuestao && !!achada}>
+    {#if !soQuestao}
+      <div class="coluna questoes">
+        <GradeQuestoes listas={painel.listas} marcacoes={painel.marcacoes} {selecionada} {resolvidas} onmarcar={aoMarcar} onselecionar={(id) => (selecionada = id)} />
+      </div>
     {/if}
-    <GradeQuestoes listas={listasDaGrade} marcacoes={painel.marcacoes} {selecionada} {resolvidas} onmarcar={aoMarcar} onselecionar={(id) => (selecionada = id)} />
-    </div>
     <div class="coluna menu" bind:this={menu}>
     {#if achada}
+      {#if !soQuestao}
+        <button class="acao-texto voltar-grade" onclick={() => (selecionada = null)}>← Todas as questões</button>
+      {/if}
       <DetalheQuestao
         {uid}
         lista={achada.lista}
@@ -183,6 +194,9 @@
         marca={marcaDe(achada.questao.id)}
         secao={painel.vinculos.listas[String(achada.lista.id)]?.secao ?? null}
         resolucao={painel.documentos.find((d) => d.tipo === 'resolucao' && d.questao_id === achada.questao.id) ?? null}
+        resumo={resumoDa(painel.vinculos.listas[String(achada.lista.id)]?.secao?.secao_id)}
+        hrefResumo={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'documentos',
+          documento: resumoDa(painel.vinculos.listas[String(achada.lista.id)]?.secao?.secao_id)?.id ?? null })}
         formulas={formulasDa(painel.vinculos.listas[String(achada.lista.id)]?.secao?.codigo, painel.vinculos.listas[String(achada.lista.id)]?.secao?.secao_id)}
         onmarcar={aoMarcar}
         onanterior={ordem.indexOf(achada.questao.id) > 0 ? () => passo(-1) : undefined}
@@ -205,10 +219,23 @@
   .coluna { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 0.6rem; }
   /* a questão aberta fica separada da lista por um fio, sem cartão */
   .menu { border-left: 1px solid var(--fio); padding-left: 2rem; }
+  /* na sessão, sem a grade: a questão sozinha, numa coluna de leitura */
+  .so-questao { grid-template-columns: minmax(0, 54rem); }
+  .so-questao .menu { border-left: 0; padding-left: 0; }
   .titulo-tela { font-size: 2.2rem; margin: 0 0 0.5rem; }
   .titulo-tela span { font-family: var(--fonte-texto); font-size: 1rem; }
   .sugerida { margin: -0.2rem 0 0.8rem; font-size: 0.95rem; }
-  .alternar-grade { font-size: 0.88rem; margin-bottom: 0.6rem; }
   .dica { margin: 0 0 0.3rem; font-family: var(--fonte-titulo); font-size: 1.3rem; }
+  .voltar-grade { display: none; margin-bottom: 0.8rem; font-size: 0.92rem; }
+  @media (max-width: 900px) {
+    .listas { grid-template-columns: 1fr; gap: 1rem; }
+    .coluna { overflow: visible; padding-right: 0; }
+    .menu { border-left: 0; padding-left: 0; }
+    .listas.com-aberta .questoes { display: none; }
+    .voltar-grade { display: inline-block; }
+  }
+  @media (max-width: 640px) {
+    .titulo-tela { font-size: 1.75rem; }
+  }
   @media print { .listas { display: block; } .coluna { overflow: visible; } .menu { display: none; } }
 </style>

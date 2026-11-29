@@ -8,13 +8,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from estudos.agente import conversas
+from estudos.agente.anexos import carregar_anexo
 from estudos.agente.contexto import contexto_em_texto, montar_contexto
 from estudos.agente.custo import custo_brl
 from estudos.agente.ferramentas import FERRAMENTAS, Ambiente, declaracoes, executar
-from estudos.agente.modelo import Chamada, ErroModelo, Modelo, Texto, Turno, Uso
+from estudos.agente.modelo import Anexo, Chamada, ErroModelo, Modelo, Texto, Turno, Uso
 from estudos.agente.papeis import Papel
 
 _HISTORICO = 20
+_MAX_TURNOS_COM_IMAGEM = 2
 _PAREI = "\n\n_(Parei aqui para não gastar demais com buscas. Peça para continuar, se precisar.)_"
 # Na última rodada o modelo fica sem ferramentas e recebe esta ordem: responde com o que já juntou, em vez de buscar de
 # novo e o app cortar sem resposta nenhuma.
@@ -28,13 +30,33 @@ class Saida:
     dados: dict = field(default_factory=dict)
 
 
-def _turnos(con, conversa_id: int) -> list[Turno]:
+def _carregar_anexos(raiz: Path, caminhos: list[str] | None) -> list[Anexo]:
+    carregados: list[Anexo] = []
+    for c in caminhos or []:
+        anexo = carregar_anexo(raiz, c)
+        if anexo is not None:
+            carregados.append(anexo)
+    return carregados
+
+
+def _turnos(con, conversa_id: int, raiz: Path) -> list[Turno]:
     anteriores = [m for m in conversas.mensagens(con, conversa_id) if m.autor in ("voce", "agente")][-_HISTORICO:]
-    return [Turno("usuario" if m.autor == "voce" else "modelo", m.texto) for m in anteriores]
+    # Só reidrata imagens das últimas mensagens com anexo para não inflar tokens de turnos antigos.
+    com_imagem = [i for i, m in enumerate(anteriores) if m.autor == "voce" and m.anexos][-_MAX_TURNOS_COM_IMAGEM:]
+    manter = set(com_imagem)
+    return [
+        Turno(
+            "usuario" if m.autor == "voce" else "modelo",
+            m.texto,
+            anexos=_carregar_anexos(raiz, m.anexos) if i in manter else [],
+        )
+        for i, m in enumerate(anteriores)
+    ]
 
 
 def responder(
     ambiente: Ambiente, modelo: Modelo, papel: Papel, texto: str, confirmado: bool, workspace: Path, hoje: datetime.date,
+    anexos: list[str] | None = None,
 ) -> Iterator[Saida]:
     ajustes = ambiente.settings
     if not confirmado:
@@ -44,11 +66,15 @@ def responder(
             return
     con = ambiente.con
     conversa = conversas.conversa_ativa(con, ambiente.alvo, papel.nome)
-    turnos = _turnos(con, conversa.id) + [Turno("usuario", texto)]
-    conversas.adicionar(con, conversa.id, "voce", texto)
+    caminhos = list(anexos or [])
+    turnos = _turnos(con, conversa.id, ambiente.raiz) + [
+        Turno("usuario", texto, anexos=_carregar_anexos(ambiente.raiz, caminhos))
+    ]
+    pergunta = conversas.adicionar(con, conversa.id, "voce", texto, anexos=caminhos)
     try:
         contexto = contexto_em_texto(montar_contexto(con, ambiente.raiz, ambiente.alvo, papel.nome))
     except ValueError as e:
+        conversas.remover(con, pergunta)
         yield Saida("erro", {"motivo": "alvo", "detalhe": str(e)})
         return
     sistema = f"{papel.instrucoes}\n\n## Contexto da tela (do app, com os rótulos para citar)\n\n{contexto}"
@@ -65,6 +91,12 @@ def responder(
             conversas.adicionar(con, conversa.id, "agente", "".join(resposta), entrada, saida, custo, modelo.nome)
         guardada = True
         return custo
+
+    def sem_resposta() -> None:
+        """Falhou antes de chegar qualquer coisa (chave errada, tempo esgotado): a pergunta sai, senão a próxima
+        tentativa manda duas perguntas seguidas ao modelo."""
+        if not (resposta or entrada or saida):
+            conversas.remover(con, pergunta)
 
     try:
         for rodada in range(ajustes.max_rodadas + 1):
@@ -101,10 +133,12 @@ def responder(
         if e.uso is not None:  # tokens que o modelo já contou antes de cair também custam
             entrada, saida = entrada + e.uso.entrada, saida + e.uso.saida
         guardar()
+        sem_resposta()
         yield Saida("erro", {"motivo": e.motivo, "detalhe": e.detalhe})
         return
     except Exception as e:  # erro inesperado: a tela recebe `erro` em vez de um corte mudo, e o custo fica
         guardar()
+        sem_resposta()
         yield Saida("erro", {"motivo": "interno", "detalhe": f"{type(e).__name__}: {e}"[:300]})
         return
     finally:  # página recarregada no meio (o gerador é fechado): o que chegou fica guardado com o custo
