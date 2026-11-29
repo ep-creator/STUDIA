@@ -1,0 +1,83 @@
+# STUDIA no servidor. Sempre com os dois arquivos de variáveis (é o que o _app/servidor/deploy.sh faz):
+#   docker compose --env-file /etc/studia/stack.env --env-file .versao up -d
+# Passo a passo, atualização e volta de versão: _app/servidor/README.md.
+name: studia
+
+networks:
+  studia_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+# O que toda instância do app tem em comum (a do Enzo e, na Fase B, a do amigo)
+x-instancia: &instancia
+  image: studia:${GIT_SHA:-local}
+  restart: unless-stopped
+  init: true
+  # Sem "ports:": ninguém chega ao app pelo host nem pela rede de casa, só pelo túnel. Porta publicada pelo Docker
+  # passaria por cima do UFW.
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/api/saude', timeout=3)"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
+x-ambiente: &ambiente
+  TZ: America/Recife
+  STUDIA_WORKSPACE: /data
+  STUDIA_ESTADO_DIR: /data/_estado
+  STUDIA_ACESSO_REMOTO: "1"
+  STUDIA_HOST: 0.0.0.0
+  STUDIA_PORTA: "8790"
+  # Só o cloudflared (IP fixo abaixo) pode informar o IP do visitante. A rede inteira (/24) incluiria a instância do
+  # amigo, que poderia inventar CF-Connecting-IP e escapar do limite de login.
+  STUDIA_PROXIES_CONFIAVEIS: 172.28.0.2/32
+
+services:
+  studia:
+    <<: *instancia
+    build: .
+    container_name: studia
+    environment:
+      <<: *ambiente
+    volumes:
+      - /srv/studia:/data
+    networks:
+      - studia_net
+    mem_limit: 2g
+
+  # Fase B (amigo beta): descomentar, pôr FRIEND_GEMINI_API_KEY no stack.env e criar a rota amigo.enzop.dev.br ->
+  # http://studia-amigo:8790 no túnel.
+  # studia-amigo:
+  #   <<: *instancia
+  #   container_name: studia-amigo
+  #   environment:
+  #     <<: *ambiente
+  #     STUDIA_HOSTS_PERMITIDOS: amigo.enzop.dev.br
+  #     STUDIA_TETO_MENSAL_BRL: "10"
+  #     STUDIA_TETO_RIGIDO: "1"
+  #     STUDIA_CHAVE_BLOQUEADA: "1"
+  #     STUDIA_GEMINI_API_KEY: ${FRIEND_GEMINI_API_KEY:?defina FRIEND_GEMINI_API_KEY no /etc/studia/stack.env}
+  #   volumes:
+  #     - /srv/studia-amigo:/data
+  #   networks:
+  #     - studia_net
+  #   mem_limit: 1g
+
+  cloudflared:
+    # Versão fixa, escolhida no stack.env; atualizar de propósito, nunca :latest
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:?defina CLOUDFLARED_TAG no /etc/studia/stack.env}
+    container_name: studia-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:?defina CF_TUNNEL_TOKEN no /etc/studia/stack.env}
+    networks:
+      studia_net:
+        ipv4_address: 172.28.0.2
+    depends_on:
+      studia:
+        condition: service_healthy
+    mem_limit: 256m
