@@ -129,16 +129,19 @@ class SecaoEscolhida(BaseModel):
 
 
 class PedidoAgente(BaseModel):
-    """Uma mensagem para o assistente: texto livre ou um atalho (N1–N4, resumir, plano)."""
+    """Uma mensagem para o assistente: texto livre, atalho (N1–N4, resumir, plano) e/ou imagens."""
     alvo: str
     papel: Literal["tutor", "resumidor", "estrategista"]
     texto: str | None = None
     atalho: Literal["N1", "N2", "N3", "N4", "resumir", "plano"] | None = None
+    anexos: list[str] = []
     confirmado: bool = False
 
     def model_post_init(self, _contexto) -> None:
-        if not (self.texto or "").strip() and self.atalho is None:
-            raise DadoInvalido("Escreva uma mensagem ou escolha um atalho.")
+        if len(self.anexos) > 4:
+            raise DadoInvalido("Envie no máximo 4 imagens por mensagem.")
+        if not (self.texto or "").strip() and self.atalho is None and not self.anexos:
+            raise DadoInvalido("Escreva uma mensagem, escolha um atalho ou anexe uma imagem.")
 
 
 class AlvoAgente(BaseModel):
@@ -152,3 +155,19 @@ class ChaveAgente(BaseModel):
     def model_post_init(self, _contexto) -> None:
         if not self.chave.strip() or len(self.chave) > 200:
             raise DadoInvalido("Chave vazia ou longa demais.")
+
+
+class ContaRegistrar(BaseModel):
+    usuario: str
+    senha: str
+    nome: str = ""
+
+
+class ContaEntrar(BaseModel):
+    usuario: str
+    senha: str
+
+
+class AlterarSenha(BaseModel):
+    senha_atual: str
+    nova_senha: str

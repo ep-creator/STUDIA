@@ -1,10 +1,12 @@
 <script lang="ts">
   // Painel do assistente: a conversa do alvo (questão, seção ou geral) com os atalhos por cima. A resposta chega aos
-  // pedaços; citações viram links que abrem o PDF na página ou o texto; o que o agente grava aparece com Abrir e
-  // Desfazer; o custo fica no rodapé. Sem chave do Gemini, o painel mostra só a caixa da API key.
-  import { requisitar } from '../api/cliente'
-  import { conversar, type EventoAgente } from '../api/agente'
+  // pedaços; citações viram links que abrem o PDF na página ou o texto; fotos e prints da resolução vão anexados ao
+  // pedido; o que o agente grava aparece com Abrir e Desfazer; o custo fica no rodapé.
+  import { untrack } from 'svelte'
+  import { requisitar, urlArquivo } from '../api/cliente'
+  import { conversar, enviarAnexo, type EventoAgente } from '../api/agente'
   import type { ConversaSaida, EstadoAgente, FonteResumo, GrupoHistorico, PedidoAgente } from '../api/tipos'
+  import { prepararImagem } from '../imagem'
   import { avisar, erro } from '../estado/avisos.svelte'
   import { desfazer } from '../estado/desfazer'
   import { ia } from '../estado/ia.svelte'
@@ -23,17 +25,24 @@
   // no seletor aparece o que cada nível dá; o número (N1…N4) fica no nome acessível, na dica e na bolha do pedido
   const CURTOS: Record<string, string> = { N1: 'Dica', N2: 'Caminho', N3: 'Esboço', N4: 'Resolução' }
   type Gravado = { tipo: string; id: number; titulo: string; grupo_id: number; historico?: boolean }
-  type Item = { autor: string; texto: string; gravado?: Gravado }
+  type Item = { autor: string; texto: string; anexos?: string[]; gravado?: Gravado }
+  type AnexoPendente = { caminho: string; previa: string; nome: string }
+  type PedidoEnvio = Omit<PedidoAgente, 'anexos'> & { anexos?: string[] }
 
   let itens = $state<Item[]>([])
   let estado = $state<EstadoAgente | null>(null)
   let respondendo = $state(false)
   let aviso = $state<string | null>(null)       // o que a ferramenta está fazendo
   let ultimoCusto = $state<number | null>(null)
-  let confirmar = $state<{ pedido: PedidoAgente; total: number; teto: number } | null>(null)
+  let confirmar = $state<{ pedido: PedidoEnvio; total: number; teto: number } | null>(null)
   let confirmarResolucao = $state(false)   // N4 entrega a questão pronta: pergunta antes de pedir
-  let falha = $state<{ texto: string; pedido: PedidoAgente; inicio: number; motivo?: string } | null>(null)
+  let falha = $state<{ texto: string; pedido: PedidoEnvio; inicio: number; motivo?: string } | null>(null)
   let escrita = $state('')
+  let anexosPendentes = $state<AnexoPendente[]>([])
+  let enviandoAnexo = $state(false)
+  let imagemAmpliada = $state<string | null>(null)
+  let entradaArquivo: HTMLInputElement | undefined
+  let entradaCamera: HTMLInputElement | undefined
   // na questão, a conversa já gravada começa recolhida: reabrir para tentar de novo não pode mostrar a resposta
   let anteriores = $state(0)
   let verAnteriores = $state(false)
@@ -44,10 +53,14 @@
 
   const reais = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`
 
+  function limparPrevias(lista: AnexoPendente[]) {
+    for (const a of lista) if (a.previa.startsWith('blob:')) URL.revokeObjectURL?.(a.previa)
+  }
+
   async function carregar() {
     try {
       const c = await requisitar<ConversaSaida>('GET', `/api/materias/${uid}/agente/conversa?alvo=${encodeURIComponent(alvo)}&papel=${papel}`)
-      itens = c.mensagens.map((m) => ({ autor: m.autor, texto: m.texto }))
+      itens = c.mensagens.map((m) => ({ autor: m.autor, texto: m.texto, anexos: m.anexos }))
       anteriores = itens.length
       verAnteriores = false
       estado = await requisitar<EstadoAgente>('GET', '/api/agente/estado')
@@ -66,6 +79,9 @@
     confirmar = null
     confirmarResolucao = false
     falha = null
+    limparPrevias(untrack(() => anexosPendentes))
+    anexosPendentes = []
+    imagemAmpliada = null
     void carregar().then(() => {
       if (ia.pendente && ia.alvo === alvo) {
         const atalho = ia.pendente
@@ -95,8 +111,54 @@
     }
   }
 
-  async function enviar(p: PedidoAgente) {
-    if (respondendo) return
+  async function anexarArquivos(arquivos: FileList | File[]) {
+    const imagens = [...arquivos].filter((f) => !f.type || f.type.startsWith('image/'))
+    if (!imagens.length) return
+    const vagas = Math.max(0, 4 - anexosPendentes.length)
+    if (!vagas) {
+      avisar('No máximo 4 imagens por mensagem')
+      return
+    }
+    enviandoAnexo = true
+    try {
+      for (const bruto of imagens.slice(0, vagas)) {
+        const pronto = await prepararImagem(bruto)
+        const salvo = await enviarAnexo(uid, pronto)
+        const previa = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(pronto) : urlArquivo(uid, salvo.caminho)
+        anexosPendentes = [...anexosPendentes, { caminho: salvo.caminho, previa, nome: bruto.name || 'imagem' }]
+      }
+    } catch (e) {
+      erro(e)
+    } finally {
+      enviandoAnexo = false
+    }
+  }
+
+  function removerAnexo(caminho: string) {
+    const alvoItem = anexosPendentes.find((a) => a.caminho === caminho)
+    if (alvoItem?.previa.startsWith('blob:')) URL.revokeObjectURL?.(alvoItem.previa)
+    anexosPendentes = anexosPendentes.filter((a) => a.caminho !== caminho)
+  }
+
+  function aoColar(e: ClipboardEvent) {
+    const itensColados = [...(e.clipboardData?.items ?? [])]
+    const arquivos = itensColados.filter((i) => i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => f !== null)
+    if (!arquivos.length) return
+    e.preventDefault()
+    void anexarArquivos(arquivos)
+  }
+
+  function aoSoltar(e: DragEvent) {
+    const arquivos = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+    if (!arquivos.length) return
+    e.preventDefault()
+    void anexarArquivos(arquivos)
+  }
+
+  async function enviar(p: PedidoEnvio) {
+    if (respondendo || enviandoAnexo) return
+    const anexosPedido = p.anexos ?? (anexosPendentes.length ? anexosPendentes.map((a) => a.caminho) : undefined)
+    const corpoPedido: PedidoEnvio = anexosPedido?.length ? { ...p, anexos: anexosPedido } : p
     const controle = new AbortController()
     corrente = controle
     respondendo = true
@@ -105,19 +167,27 @@
     falha = null
     confirmar = null
     confirmarResolucao = false
+    if (!p.anexos && anexosPendentes.length) {
+      limparPrevias(anexosPendentes)
+      anexosPendentes = []
+    }
     const inicio = itens.length
-    itens.push({ autor: 'voce', texto: p.texto ?? NOMES[p.atalho ?? ''] ?? '' })
+    itens.push({
+      autor: 'voce',
+      texto: corpoPedido.texto ?? NOMES[corpoPedido.atalho ?? ''] ?? 'Analise minha resolução na imagem.',
+      anexos: corpoPedido.anexos,
+    })
     itens.push({ autor: 'agente', texto: '' })
     try {
-      await conversar(uid, p, (e) => {
+      await conversar(uid, corpoPedido as PedidoAgente, (e) => {
         if (controle.signal.aborted) return   // resposta de outra questão: não entra nesta conversa
-        if (e.tipo === 'confirmar') confirmar = { pedido: p, total: e.dados.total_mes, teto: e.dados.teto }
-        else if (e.tipo === 'erro') falha = { texto: textoDoErro(e.dados.motivo, e.dados.detalhe), pedido: p, inicio, motivo: e.dados.motivo }
+        if (e.tipo === 'confirmar') confirmar = { pedido: corpoPedido, total: e.dados.total_mes, teto: e.dados.teto }
+        else if (e.tipo === 'erro') falha = { texto: textoDoErro(e.dados.motivo, e.dados.detalhe), pedido: corpoPedido, inicio, motivo: e.dados.motivo }
         else aoEvento(e)
       }, controle.signal)
     } catch (e) {
       if (controle.signal.aborted) return
-      falha = { texto: e instanceof Error ? e.message : String(e), pedido: p, inicio }
+      falha = { texto: e instanceof Error ? e.message : String(e), pedido: corpoPedido, inicio }
     } finally {
       if (corrente === controle) corrente = null
       if (!controle.signal.aborted) {   // cortada: a troca de alvo já zerou o painel
@@ -153,15 +223,20 @@
   function mandar(e: SubmitEvent) {
     e.preventDefault()
     const texto = escrita.trim()
-    if (!texto) return
+    if (!texto && anexosPendentes.length === 0) return
     escrita = ''
-    void enviar({ alvo, papel: papel as PedidoAgente['papel'], texto, confirmado: false })
+    void enviar({
+      alvo,
+      papel: papel as PedidoAgente['papel'],
+      ...(texto ? { texto } : {}),
+      confirmado: false,
+    })
   }
 
   async function recomecar() {
     try {
       const c = await requisitar<ConversaSaida>('POST', `/api/materias/${uid}/agente/conversa/recomecar`, { alvo, papel })
-      itens = c.mensagens.map((m) => ({ autor: m.autor, texto: m.texto }))
+      itens = c.mensagens.map((m) => ({ autor: m.autor, texto: m.texto, anexos: m.anexos }))
       anteriores = 0
       ultimoCusto = null
     } catch (e) {
@@ -274,7 +349,18 @@
           {/if}
         </div>
       {:else if item.autor === 'voce'}
-        <p class="voce">{item.texto}</p>
+        <div class="voce">
+          {#if item.anexos?.length}
+            <div class="miniaturas">
+              {#each item.anexos as caminho (caminho)}
+                <button type="button" class="miniatura" aria-label="Ampliar imagem enviada" onclick={() => (imagemAmpliada = urlArquivo(uid, caminho))}>
+                  <img src={urlArquivo(uid, caminho)} alt="Foto ou print enviado" />
+                </button>
+              {/each}
+            </div>
+          {/if}
+          {#if item.texto}<p>{item.texto}</p>{/if}
+        </div>
       {:else if item.autor === 'agente' && item.texto}
         <div class="agente"><Markdown texto={comLinks(item.texto)} /></div>
       {/if}
@@ -298,17 +384,51 @@
     {/if}
   </div>
 
-  <form onsubmit={mandar}>
-    <textarea aria-label="Mensagem para o assistente" placeholder={papel === 'tutor' ? 'Pergunte sobre esta questão…' : papel === 'resumidor' ? 'Pergunte sobre esta seção…' : 'Pergunte sobre a matéria…'} bind:value={escrita} rows="2"
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <form onsubmit={mandar} ondragover={(e) => e.preventDefault()} ondrop={aoSoltar}>
+    <input bind:this={entradaArquivo} class="oculto" type="file" accept="image/*" multiple
+      onchange={(e) => { const f = e.currentTarget.files; if (f?.length) void anexarArquivos(f); e.currentTarget.value = '' }} />
+    <input bind:this={entradaCamera} class="oculto" type="file" accept="image/*" capture="environment"
+      onchange={(e) => { const f = e.currentTarget.files; if (f?.length) void anexarArquivos(f); e.currentTarget.value = '' }} />
+
+    {#if anexosPendentes.length}
+      <div class="pendentes">
+        {#each anexosPendentes as a (a.caminho)}
+          <span class="previa-item">
+            <img src={a.previa} alt={a.nome} />
+            <button type="button" class="tirar" aria-label={`Remover ${a.nome}`} onclick={() => removerAnexo(a.caminho)}>✕</button>
+          </span>
+        {/each}
+      </div>
+    {/if}
+
+    <textarea aria-label="Mensagem para o assistente" placeholder={papel === 'tutor' ? 'Pergunte ou cole/envie foto da resolução…' : papel === 'resumidor' ? 'Pergunte sobre esta seção…' : 'Pergunte sobre a matéria…'} bind:value={escrita} rows="2"
+      onpaste={aoColar}
       onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit() } }}></textarea>
     <div class="envio">
+      <div class="anexar-acoes">
+        <button type="button" class="acao-texto" aria-label="Anexar foto ou print" disabled={respondendo || enviandoAnexo} onclick={() => entradaArquivo?.click()}>
+          {enviandoAnexo ? 'Enviando foto…' : '+ foto/print'}
+        </button>
+        <button type="button" class="acao-texto camera" aria-label="Tirar foto com a câmera" disabled={respondendo || enviandoAnexo} onclick={() => entradaCamera?.click()}>
+          câmera
+        </button>
+      </div>
       <span class="suave custo">
         {#if ultimoCusto !== null}Esta resposta: {reais(ultimoCusto)} · {/if}{#if estado}mês: {reais(estado.total_mes)} de {reais(estado.teto)}{/if}
       </span>
-      <button class="acao-texto enviar" type="submit" disabled={respondendo || !escrita.trim()}>Enviar<span aria-hidden="true"> ↵</span></button>
+      <button class="acao-texto enviar" type="submit" disabled={respondendo || enviandoAnexo || (!escrita.trim() && anexosPendentes.length === 0)}>Enviar<span aria-hidden="true"> ↵</span></button>
     </div>
   </form>
 </section>
+
+{#if imagemAmpliada}
+  <div class="luz" role="dialog" aria-modal="true" aria-label="Imagem enviada" tabindex="-1"
+    onclick={(e) => { if (e.target === e.currentTarget) imagemAmpliada = null }} onkeydown={(e) => { if (e.key === 'Escape') imagemAmpliada = null }}>
+    <button type="button" class="acao-suave fechar-luz" onclick={() => (imagemAmpliada = null)}>✕ Fechar</button>
+    <img src={imagemAmpliada} alt="Resolução enviada ampliada" />
+  </div>
+{/if}
 
 <style>
   .painel-ia { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; }
@@ -322,7 +442,11 @@
   .mais { margin-left: auto; }
   .conversa { display: flex; flex-direction: column; gap: 0.6rem; overflow-y: auto; max-height: 60vh; }
   .conversa.vazia { display: none; }
-  .voce { margin: 0; align-self: flex-end; max-width: 85%; background: var(--leve); padding: 0.4rem 0.65rem; border-radius: 10px; white-space: pre-wrap; }
+  .voce { margin: 0; align-self: flex-end; max-width: 85%; background: var(--leve); padding: 0.45rem 0.7rem; border-radius: 10px; display: grid; gap: 0.4rem; }
+  .voce p { margin: 0; white-space: pre-wrap; }
+  .miniaturas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .miniatura { border: 0; padding: 0; background: none; cursor: zoom-in; border-radius: 6px; overflow: hidden; }
+  .miniatura img { display: block; max-width: 9rem; max-height: 7rem; object-fit: cover; border-radius: 6px; }
   .agente { line-height: 1.55; overflow-wrap: anywhere; }
   .gravado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem; font-size: 0.88rem; color: var(--ok); }
   .gravado .acao-texto { color: var(--suave); }
@@ -334,8 +458,29 @@
   /* o campo e o gasto do mês ficam presos ao pé da coluna: uma resolução longa não os empurra para fora da vista */
   form { display: grid; gap: 0.35rem; position: sticky; bottom: 0; z-index: 1; background: var(--fundo); padding: 0.5rem 0 0.4rem; }
   :global(.gaveta) form { background: var(--lateral); }
-  .envio { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .custo { font-size: 0.78rem; }
+  .oculto { display: none; }
+  .pendentes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .previa-item { position: relative; display: inline-block; }
+  .previa-item img { display: block; width: 3.6rem; height: 3.6rem; object-fit: cover; border-radius: 6px; }
+  .tirar {
+    position: absolute; top: -0.35rem; right: -0.35rem; width: 1.25rem; height: 1.25rem; border: 0; border-radius: 999px;
+    background: var(--texto); color: var(--fundo); font-size: 0.7rem; line-height: 1; cursor: pointer;
+  }
+  .envio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.65rem; }
+  .anexar-acoes { display: flex; gap: 0.7rem; font-size: 0.85rem; }
+  .camera { display: none; }
+  .custo { font-size: 0.78rem; margin-left: auto; }
   .enviar { color: var(--destaque-texto); font-weight: 500; }
   textarea { width: 100%; box-sizing: border-box; resize: vertical; border: 0; border-radius: 8px; padding: 0.5rem 0.7rem; background: var(--leve); color: var(--texto); font: inherit; }
+
+  .luz {
+    position: fixed; inset: 0; z-index: 80; background: rgb(10 9 8 / 82%);
+    display: grid; place-items: center; padding: 1.5rem;
+  }
+  .luz img { max-width: 94vw; max-height: 86dvh; border-radius: 8px; object-fit: contain; }
+  .fechar-luz { position: fixed; top: 1rem; right: 1rem; }
+
+  @media (hover: none), (pointer: coarse) {
+    .camera { display: inline; }
+  }
 </style>

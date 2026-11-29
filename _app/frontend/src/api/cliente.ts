@@ -1,5 +1,6 @@
 // Único ponto de acesso ao motor. Se um dia houver login ou servidor remoto, é aqui que entram o endereço,
 // o token e o tratamento de sessão expirada; nenhuma tela chama fetch direto.
+import { exigirLogin } from '../estado/auth.svelte'
 
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
@@ -46,6 +47,7 @@ export async function requisitar<T>(metodo: Metodo, caminho: string, corpo?: unk
     dados = null // erro que não veio do motor em JSON (ex.: 500 em texto puro)
   }
   if (!resposta.ok) {
+    if (resposta.status === 401 && !caminho.startsWith('/api/auth/')) exigirLogin()
     const erro = typeof dados?.erro === 'string' ? dados.erro : null
     throw new ErroApi(erro ?? `Erro no motor (${resposta.status}): ${resposta.statusText || texto.slice(0, 80)}`, resposta.status)
   }

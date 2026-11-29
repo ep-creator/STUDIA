@@ -4,6 +4,10 @@
 [servidor]
 host = "127.0.0.1"
 porta = 8790
+# Acesso pelo celular/tablet na rede local ou túnel (Cloudflare Tunnel / Tailscale); exige login fora do PC.
+# acesso_remoto = false
+# Domínios próprios liberados além de *.trycloudflare.com, *.ts.net e IPs privados:
+hosts_permitidos = ["studia.enzop.dev.br", "enzop.dev.br"]
 
 [importacao]
 # Itens extraídos com confiança abaixo deste valor exigem confirmação na revisão.

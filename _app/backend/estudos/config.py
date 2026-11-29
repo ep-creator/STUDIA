@@ -6,7 +6,7 @@ from pathlib import Path
 
 # Seção do config.toml -> {chave no arquivo: campo de Settings}
 _MAPA_TOML = {
-    "servidor": {"host": "host", "porta": "porta"},
+    "servidor": {"host": "host", "porta": "porta", "acesso_remoto": "acesso_remoto", "hosts_permitidos": "hosts_permitidos"},
     "importacao": {"limiar_confianca": "limiar_confianca", "limiar_vinculo": "limiar_vinculo",
                    "limite_upload_mb": "limite_upload_mb"},
     "historico": {"max_grupos": "historico_max_grupos"},
@@ -23,6 +23,8 @@ class Settings:
     app_dir: Path
     host: str = "127.0.0.1"
     porta: int = 8790
+    acesso_remoto: bool = False
+    hosts_permitidos: tuple[str, ...] = ()
     limiar_confianca: float = 0.75
     limiar_vinculo: float = 0.35
     historico_max_grupos: int = 500
@@ -54,4 +56,6 @@ def carregar_settings(app_dir: Path, workspace: Path | None = None) -> Settings:
             for chave, campo in chaves.items():
                 if chave in dados.get(secao, {}):
                     valores[campo] = dados[secao][chave]
+    if "hosts_permitidos" in valores:
+        valores["hosts_permitidos"] = tuple(str(h).strip().lower() for h in valores["hosts_permitidos"] if str(h).strip())
     return Settings(workspace=workspace or app_dir.parent, app_dir=app_dir, **valores)

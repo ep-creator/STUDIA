@@ -56,8 +56,8 @@
 <style>
   .veu { position: fixed; inset: 0; z-index: 40; border: 0; padding: 0; background: rgb(10 9 8 / 45%); cursor: default; }
   .gaveta {
-    position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(24rem, 100vw); box-sizing: border-box;
-    display: flex; flex-direction: column; gap: 0.9rem; padding: 1.1rem 1.2rem; overflow-y: auto;
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(24rem, 100vw); height: 100dvh; box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 0.9rem; padding: 1.1rem 1.2rem calc(1.1rem + env(safe-area-inset-bottom)); overflow-y: auto;
     background: var(--lateral); border-left: 1px solid var(--fio); box-shadow: -18px 0 40px rgb(0 0 0 / 35%);
   }
   .gaveta:focus { outline: none; }

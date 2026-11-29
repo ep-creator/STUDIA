@@ -176,7 +176,7 @@
       hrefHoje={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'painel' })}
       onabrir={(id) => (selecionada = id)} />
   {/if}
-  <div class="listas" class:so-questao={soQuestao}>
+  <div class="listas" class:so-questao={soQuestao} class:com-aberta={!soQuestao && !!achada}>
     {#if !soQuestao}
       <div class="coluna questoes">
         <GradeQuestoes listas={painel.listas} marcacoes={painel.marcacoes} {selecionada} {resolvidas} onmarcar={aoMarcar} onselecionar={(id) => (selecionada = id)} />
@@ -184,6 +184,9 @@
     {/if}
     <div class="coluna menu" bind:this={menu}>
     {#if achada}
+      {#if !soQuestao}
+        <button class="acao-texto voltar-grade" onclick={() => (selecionada = null)}>← Todas as questões</button>
+      {/if}
       <DetalheQuestao
         {uid}
         lista={achada.lista}
@@ -223,5 +226,16 @@
   .titulo-tela span { font-family: var(--fonte-texto); font-size: 1rem; }
   .sugerida { margin: -0.2rem 0 0.8rem; font-size: 0.95rem; }
   .dica { margin: 0 0 0.3rem; font-family: var(--fonte-titulo); font-size: 1.3rem; }
+  .voltar-grade { display: none; margin-bottom: 0.8rem; font-size: 0.92rem; }
+  @media (max-width: 900px) {
+    .listas { grid-template-columns: 1fr; gap: 1rem; }
+    .coluna { overflow: visible; padding-right: 0; }
+    .menu { border-left: 0; padding-left: 0; }
+    .listas.com-aberta .questoes { display: none; }
+    .voltar-grade { display: inline-block; }
+  }
+  @media (max-width: 640px) {
+    .titulo-tela { font-size: 1.75rem; }
+  }
   @media print { .listas { display: block; } .coluna { overflow: visible; } .menu { display: none; } }
 </style>

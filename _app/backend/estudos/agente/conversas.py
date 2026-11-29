@@ -4,9 +4,10 @@ Ficam fora do Histórico (escrita direta): são o registro da conversa, não dad
 """
 
 import datetime
+import json
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from estudos.workspace import ARQUIVO_DB, descobrir_materias
@@ -28,6 +29,7 @@ class Mensagem:
     texto: str
     custo_brl: float
     criada_em: str
+    anexos: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -59,19 +61,35 @@ def recomecar(con: sqlite3.Connection, alvo: str, papel: str) -> Conversa:
     return conversa_ativa(con, alvo, papel)
 
 
+def _ler_anexos(bruto: str | None) -> list[str]:
+    if not bruto:
+        return []
+    try:
+        dados = json.loads(bruto)
+        return [str(x) for x in dados if isinstance(x, str)] if isinstance(dados, list) else []
+    except (ValueError, TypeError):
+        return []
+
+
 def mensagens(con: sqlite3.Connection, conversa_id: int) -> list[Mensagem]:
-    return [Mensagem(l["id"], l["autor"], l["texto"], l["custo_brl"], l["criada_em"]) for l in con.execute(
-        "SELECT id, autor, texto, custo_brl, criada_em FROM mensagem WHERE conversa_id = ? ORDER BY id", (conversa_id,))]
+    return [
+        Mensagem(l["id"], l["autor"], l["texto"], l["custo_brl"], l["criada_em"], _ler_anexos(l["anexos_json"]))
+        for l in con.execute(
+            "SELECT id, autor, texto, custo_brl, criada_em, anexos_json FROM mensagem WHERE conversa_id = ? ORDER BY id",
+            (conversa_id,),
+        )
+    ]
 
 
 def adicionar(
     con: sqlite3.Connection, conversa_id: int, autor: str, texto: str, tokens_entrada: int = 0, tokens_saida: int = 0,
-    custo_brl: float = 0.0, modelo: str | None = None,
+    custo_brl: float = 0.0, modelo: str | None = None, anexos: list[str] | None = None,
 ) -> int:
+    anexos_json = json.dumps(list(anexos or []), ensure_ascii=False)
     return con.execute(
-        "INSERT INTO mensagem (conversa_id, autor, texto, tokens_entrada, tokens_saida, custo_brl, modelo, criada_em) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (conversa_id, autor, texto, tokens_entrada, tokens_saida, custo_brl, modelo, _agora())).lastrowid
+        "INSERT INTO mensagem (conversa_id, autor, texto, tokens_entrada, tokens_saida, custo_brl, modelo, criada_em, anexos_json) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (conversa_id, autor, texto, tokens_entrada, tokens_saida, custo_brl, modelo, _agora(), anexos_json)).lastrowid
 
 
 def remover(con: sqlite3.Connection, mensagem_id: int) -> None:

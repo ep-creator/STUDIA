@@ -84,6 +84,7 @@
 {/if}
 
 <style>
-  .cabecalho { display: flex; align-items: baseline; gap: 1.2rem; }
+  .cabecalho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.2rem; }
   h1 { font-size: 2.2rem; margin: 0 0 0.6rem; }
+  @media (max-width: 640px) { h1 { font-size: 1.75rem; } }
 </style>

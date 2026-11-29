@@ -86,9 +86,14 @@
 
 <style>
   .dia { margin: 1.2rem 0 0.3rem; font-family: var(--fonte-texto); font-weight: 400; }
-  .cab { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem 1rem; }
   h1 { font-size: 2.2rem; margin: 0 0 0.6rem; }
   .dica { font-size: 0.8rem; }
   ul { list-style: none; margin: 1rem 0 0; padding: 0; }
   .antes { padding: 0.15rem 0 0.4rem 4.2rem; font-size: 0.85rem; }
+  @media (max-width: 640px) {
+    h1 { font-size: 1.75rem; }
+    .antes { padding-left: 1rem; }
+  }
+  @media (hover: none), (pointer: coarse) { .dica { display: none; } }
 </style>

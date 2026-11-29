@@ -10,10 +10,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import StreamingResponse
 
 from estudos.agente import conversas
+from estudos.agente.anexos import MAX_BYTES, salvar_anexo, validar_caminhos
 from estudos.agente.contexto import contexto_em_texto, montar_contexto
 from estudos.agente.ferramentas import Ambiente
 from estudos.agente.laco import responder
@@ -22,10 +23,10 @@ from estudos.agente.papeis import ATALHOS, carregar_papel, texto_visivel
 from estudos.agente.segredos import gravar_chave, ler_chave
 from estudos.api.deps import Contexto, contexto_dep, materia_dep, obter_settings
 from estudos.api.esquemas import AlvoAgente, ChaveAgente, PedidoAgente
-from estudos.api.respostas import ConversaResumo, ConversaSaida, EstadoAgente, Ok, PacoteContexto
+from estudos.api.respostas import AnexoEnviado, ConversaResumo, ConversaSaida, EstadoAgente, Ok, PacoteContexto
 from estudos.config import Settings
 from estudos.db.conexao import conectar
-from estudos.erros import DadoInvalido
+from estudos.erros import ArquivoGrande, DadoInvalido
 from estudos.historico import operacao, podar
 from estudos.workspace import MateriaRef
 
@@ -52,7 +53,9 @@ def _linha(tipo: str, dados: dict) -> str:
 def _texto_do_pedido(pedido: PedidoAgente) -> str:
     if pedido.texto and pedido.texto.strip():
         return pedido.texto.strip() if pedido.atalho is None else f"{ATALHOS[pedido.atalho]}\n\n{pedido.texto.strip()}"
-    return ATALHOS[pedido.atalho]
+    if pedido.atalho is not None:
+        return ATALHOS[pedido.atalho]
+    return "Analise minha resolução na imagem."
 
 
 def _gerar(pedido: PedidoAgente, materia: MateriaRef, settings: Settings, fabrica) -> Iterator[str]:
@@ -63,6 +66,11 @@ def _gerar(pedido: PedidoAgente, materia: MateriaRef, settings: Settings, fabric
             return
         _ocupadas.add(chave)
     try:
+        try:
+            anexos = validar_caminhos(materia.pasta, pedido.anexos)
+        except DadoInvalido as e:
+            yield _linha("erro", {"motivo": "alvo", "detalhe": str(e)})
+            return
         modelo = fabrica(settings)
         if modelo is None:
             yield _linha("erro", {"motivo": "sem_chave", "detalhe": ""})
@@ -77,13 +85,21 @@ def _gerar(pedido: PedidoAgente, materia: MateriaRef, settings: Settings, fabric
 
             ambiente = Ambiente(con, materia.pasta, settings, pedido.alvo, acao)
             for saida in responder(ambiente, modelo, carregar_papel(pedido.papel), _texto_do_pedido(pedido),
-                                   pedido.confirmado, settings.workspace, datetime.date.today()):
+                                   pedido.confirmado, settings.workspace, datetime.date.today(), anexos=anexos):
                 yield _linha(saida.tipo, saida.dados)
         finally:
             con.close()
     finally:
         with _trava:
             _ocupadas.discard(chave)
+
+
+@router.post(_BASE + "/anexos")
+async def anexar(arquivo: UploadFile = File(...), ctx: Contexto = Depends(contexto_dep)) -> AnexoEnviado:
+    dados = await arquivo.read(MAX_BYTES + 1)
+    if len(dados) > MAX_BYTES:
+        raise ArquivoGrande(f"A imagem passa do limite de {MAX_BYTES // (1024 * 1024)} MB.")
+    return salvar_anexo(ctx.materia.pasta, dados)
 
 
 @router.post(_BASE + "/mensagem")

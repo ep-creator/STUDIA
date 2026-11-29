@@ -4,6 +4,91 @@
  */
 
 export interface paths {
+    "/api/auth/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado */
+        get: operations["estado_api_auth_estado_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/registrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registrar */
+        post: operations["registrar_api_auth_registrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/entrar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Entrar */
+        post: operations["entrar_api_auth_entrar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sair */
+        post: operations["sair_api_auth_sair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/senha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Alterar Senha */
+        put: operations["alterar_senha_api_auth_senha_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materias": {
         parameters: {
             query?: never;
@@ -831,6 +916,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materias/{materia_uid}/fontes/{fonte_id}/pagina/{pagina}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pagina Em Png
+         * @description Renderiza uma página do PDF como PNG (para navegadores móveis que não exibem PDF em <iframe>).
+         */
+        get: operations["pagina_em_png_api_materias__materia_uid__fontes__fonte_id__pagina__pagina__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materias/{materia_uid}/agente/anexos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anexar */
+        post: operations["anexar_api_materias__materia_uid__agente_anexos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materias/{materia_uid}/agente/mensagem": {
         parameters: {
             query?: never;
@@ -957,6 +1079,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AlterarSenha */
+        AlterarSenha: {
+            /** Senha Atual */
+            senha_atual: string;
+            /** Nova Senha */
+            nova_senha: string;
+        };
         /** AlvoAgente */
         AlvoAgente: {
             /** Alvo */
@@ -967,6 +1096,20 @@ export interface components {
              */
             papel: "tutor" | "resumidor" | "estrategista";
         };
+        /** AnexoEnviado */
+        AnexoEnviado: {
+            /** Caminho */
+            caminho: string;
+            /** Mime */
+            mime: string;
+            /** Tamanho */
+            tamanho: number;
+        };
+        /** Body_anexar_api_materias__materia_uid__agente_anexos_post */
+        Body_anexar_api_materias__materia_uid__agente_anexos_post: {
+            /** Arquivo */
+            arquivo: string;
+        };
         /** Body_enviar_api_materias__materia_uid__importacoes_post */
         Body_enviar_api_materias__materia_uid__importacoes_post: {
             /** Arquivo */
@@ -976,6 +1119,25 @@ export interface components {
         ChaveAgente: {
             /** Chave */
             chave: string;
+        };
+        /** ContaEntrar */
+        ContaEntrar: {
+            /** Usuario */
+            usuario: string;
+            /** Senha */
+            senha: string;
+        };
+        /** ContaRegistrar */
+        ContaRegistrar: {
+            /** Usuario */
+            usuario: string;
+            /** Senha */
+            senha: string;
+            /**
+             * Nome
+             * @default
+             */
+            nome: string;
         };
         /** ConversaResumo */
         ConversaResumo: {
@@ -1108,6 +1270,23 @@ export interface components {
             total_mes: number;
             /** Teto */
             teto: number;
+        };
+        /** EstadoAuth */
+        EstadoAuth: {
+            /** Remoto */
+            remoto: boolean;
+            /** Conta Configurada */
+            conta_configurada: boolean;
+            /** Autenticado */
+            autenticado: boolean;
+            /** Acesso Liberado */
+            acesso_liberado: boolean;
+            /** Local */
+            local: boolean;
+            /** Usuario */
+            usuario: string | null;
+            /** Nome */
+            nome: string | null;
         };
         /** Evento */
         Evento: {
@@ -1445,6 +1624,8 @@ export interface components {
             custo_brl: number;
             /** Criada Em */
             criada_em: string;
+            /** Anexos */
+            anexos: string[];
         };
         /** MudancaArquivo */
         MudancaArquivo: {
@@ -1514,7 +1695,7 @@ export interface components {
         };
         /**
          * PedidoAgente
-         * @description Uma mensagem para o assistente: texto livre ou um atalho (N1–N4, resumir, plano).
+         * @description Uma mensagem para o assistente: texto livre, atalho (N1–N4, resumir, plano) e/ou imagens.
          */
         PedidoAgente: {
             /** Alvo */
@@ -1528,6 +1709,11 @@ export interface components {
             texto?: string | null;
             /** Atalho */
             atalho?: ("N1" | "N2" | "N3" | "N4" | "resumir" | "plano") | null;
+            /**
+             * Anexos
+             * @default []
+             */
+            anexos: string[];
             /**
              * Confirmado
              * @default false
@@ -2148,6 +2334,145 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    estado_api_auth_estado_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoAuth"];
+                };
+            };
+        };
+    };
+    registrar_api_auth_registrar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContaRegistrar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoAuth"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    entrar_api_auth_entrar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContaEntrar"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoAuth"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sair_api_auth_sair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+        };
+    };
+    alterar_senha_api_auth_senha_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlterarSenha"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listar_api_materias_get: {
         parameters: {
             query?: never;
@@ -4004,6 +4329,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecaoLivro"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pagina_em_png_api_materias__materia_uid__fontes__fonte_id__pagina__pagina__get: {
+        parameters: {
+            query?: {
+                zoom?: number;
+            };
+            header?: never;
+            path: {
+                fonte_id: number;
+                pagina: number;
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anexar_api_materias__materia_uid__agente_anexos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_anexar_api_materias__materia_uid__agente_anexos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnexoEnviado"];
                 };
             };
             /** @description Validation Error */

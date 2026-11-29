@@ -34,4 +34,5 @@
 
 <style>
   h1 { font-size: 2.2rem; margin: 0 0 0.6rem; }
+  @media (max-width: 640px) { h1 { font-size: 1.75rem; } }
 </style>

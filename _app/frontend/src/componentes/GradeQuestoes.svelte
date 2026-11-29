@@ -29,7 +29,7 @@
     const dela = listas.find((l) => l.questoes.some((q) => q.id === selecionada))
     if (dela && !untrack(() => grupos.aberto(String(dela.id)))) grupos.alternar(String(dela.id))
   })
-  let botoes: Record<number, HTMLButtonElement> = {}
+  let botoes = $state<Record<number, HTMLButtonElement | undefined>>({})
 
   const marca = (q: Questao) => (marcacoes[String(q.id)] as Marca) ?? null
 
@@ -143,4 +143,7 @@
   .questao { outline: 2px solid transparent; outline-offset: 2px; }
   /* o contorno transparente acima serve à animação do clique; com foco do teclado ele precisa aparecer, porque 1/2/3/0 gravam na questão focada */
   .questao:focus-visible { outline-color: color-mix(in srgb, var(--destaque) 70%, transparent); }
+  @media (hover: none), (pointer: coarse) {
+    .questao { padding: 0.25rem 0.35rem; min-width: 2rem; }
+  }
 </style>

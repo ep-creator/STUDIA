@@ -224,5 +224,11 @@
   .notas { font-size: 0.9rem; }
   .resolucoes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }
 
-  @media (max-width: 1100px) { .colunas { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) {
+    .colunas { grid-template-columns: 1fr; }
+    .apoio { position: static; max-height: none; overflow: visible; padding-right: 0; }
+  }
+  @media (max-width: 640px) {
+    h1 { font-size: 1.75rem; }
+  }
 </style>

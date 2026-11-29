@@ -4,12 +4,15 @@
   import { dataCurta, dataPorExtenso, isoDe, nomeUnidade, provaPerto, proximaProvaGeral, saudacao, textoContagem } from '../apresentacao'
   import Abertura, { deveAbrir } from '../componentes/Abertura.svelte'
   import CartaoMateria from '../componentes/CartaoMateria.svelte'
+  import ConfigurarConta from '../componentes/ConfigurarConta.svelte'
   import EstadoVazio from '../componentes/EstadoVazio.svelte'
   import MenuMais from '../componentes/MenuMais.svelte'
   import Marca from '../componentes/Marca.svelte'
   import SeletorTema from '../componentes/SeletorTema.svelte'
+  import { auth, sair } from '../estado/auth.svelte'
   import { avisar, erro } from '../estado/avisos.svelte'
   import { esquecerMateria } from '../estado/materia.svelte'
+  import { instalarApp, pwa } from '../estado/pwa.svelte'
   import { montarHash } from './rota'
 
   let { materias, onmudou = () => {} }: { materias: ResumoMateria[]; onmudou?: () => void } = $props()
@@ -61,8 +64,20 @@
 <div class="materias" class:revelado={!abrindo}>
   <nav class="barra">
     <span class="logo" class:escondido={abrindo} bind:this={marca}><Marca tamanho="grande" /></span>
-    <SeletorTema posicao="topo" />
+    <div class="barra-dir">
+      <SeletorTema posicao="topo" />
+      {#if pwa.disponivel}
+        <button class="acao-texto" onclick={() => void instalarApp()}>Instalar app</button>
+      {/if}
+      {#if auth.autenticado}
+        <button class="acao-texto" onclick={() => void sair()}>Sair</button>
+      {/if}
+    </div>
   </nav>
+
+  {#if auth.remoto && auth.local && !auth.conta_configurada}
+    <ConfigurarConta />
+  {/if}
 
   <section class="boas-vindas">
     <h1 class="aparece" style="--i: 0">{saudacao(agora)}.</h1>
@@ -119,7 +134,8 @@
 
 <style>
   .materias { max-width: 62rem; margin: 0 auto; padding: 1.75rem 1.5rem 4rem; }
-  .barra { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4.5rem; }
+  .barra { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 4.5rem; }
+  .barra-dir { display: flex; align-items: center; gap: 1rem; }
   .logo.escondido { visibility: hidden; }
 
   .boas-vindas { margin-bottom: 3.5rem; }
@@ -153,4 +169,9 @@
   .revelado .aparece { animation: subir 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i) * 70ms); }
   @keyframes subir { from { opacity: 0; transform: translateY(10px); } }
   @media (prefers-reduced-motion: reduce) { .revelado .aparece { animation: none; } }
+  @media (max-width: 640px) {
+    .materias { padding: 1.25rem 1rem 3rem; }
+    .barra { margin-bottom: 2.5rem; }
+    .boas-vindas { margin-bottom: 2.2rem; }
+  }
 </style>

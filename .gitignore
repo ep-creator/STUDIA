@@ -49,6 +49,10 @@ _app/backend/tests/fixtures/paginas/
 
 # Chave da API do Gemini (assistente, Fase 6): nunca no repositório
 _app/.segredos.toml
+# Conta pessoal e segredo de sessão (acesso remoto): nunca no repositório
+_app/.conta.toml
+# Atalho local do Windows
+_app/.locks.lnk
 
 # Matérias (PDFs, resumos, marcações): dados pessoais, ficam só no computador.
 # Toda pasta da raiz fica fora, menos as do app, da documentação e o modelo vazio.

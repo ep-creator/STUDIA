@@ -31,11 +31,18 @@ class Uso:
 
 
 @dataclass(frozen=True)
+class Anexo:
+    mime: str
+    dados_b64: str
+
+
+@dataclass(frozen=True)
 class Turno:
     autor: str                                   # "usuario", "modelo" ou "ferramenta"
     texto: str | None = None
     chamadas: list[Chamada] = field(default_factory=list)
     resultados: list[tuple[str, dict]] = field(default_factory=list)
+    anexos: list[Anexo] = field(default_factory=list)
 
 
 class ErroModelo(Exception):
@@ -57,7 +64,12 @@ class Modelo(Protocol):
 
 def _conteudo(turno: Turno) -> dict:
     if turno.autor == "usuario":
-        return {"role": "user", "parts": [{"text": turno.texto or ""}]}
+        partes: list[dict] = []
+        if turno.texto:
+            partes.append({"text": turno.texto})
+        for a in turno.anexos:
+            partes.append({"inlineData": {"mimeType": a.mime, "data": a.dados_b64}})
+        return {"role": "user", "parts": partes or [{"text": ""}]}
     if turno.autor == "modelo":
         partes = [{"text": turno.texto}] if turno.texto else []
         for c in turno.chamadas:

@@ -431,4 +431,16 @@
 
 
   @media (max-width: 1100px) { .colunas { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .hoje { gap: 1.5rem; }
+    h1 { font-size: 1.8rem; }
+    .titulo { font-size: 1.55rem; }
+    .prova { margin-left: 0; }
+    .material { grid-template-columns: 1fr; gap: 0.25rem 0; }
+    .material dt { padding-top: 0.35rem; }
+  }
+  @media (hover: none), (pointer: coarse) {
+    .dica-ajuda { display: none; }
+    .numero { padding: 0.25rem 0.35rem; min-width: 1.9rem; }
+  }
 </style>

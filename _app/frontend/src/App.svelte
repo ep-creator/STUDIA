@@ -4,9 +4,12 @@
   import { requisitar } from './api/cliente'
   import type { ResumoMateria } from './api/tipos'
   import Avisos from './componentes/Avisos.svelte'
+  import BarraInferior from './componentes/BarraInferior.svelte'
   import BarraLateral from './componentes/BarraLateral.svelte'
   import GavetaIA from './componentes/GavetaIA.svelte'
   import FaixaMotor from './componentes/FaixaMotor.svelte'
+  import TelaLogin from './componentes/TelaLogin.svelte'
+  import { auth, verificarAuth } from './estado/auth.svelte'
   import { ia } from './estado/ia.svelte'
   import Topo from './componentes/Topo.svelte'
   import Ajuda from './componentes/Ajuda.svelte'
@@ -32,12 +35,18 @@
 
   let rota = $state<Rota>(analisarRota(location.hash))
   let materias = $state<ResumoMateria[]>([])
+  let menuAberto = $state(false)
 
   aplicarTema()
+  void verificarAuth()
 
   const AREAS_ATALHO: Record<string, 'painel' | 'topicos' | 'listas' | 'documentos'> = { '1': 'painel', '2': 'topicos', '3': 'listas', '4': 'documentos' }
 
   function teclado(e: KeyboardEvent) {
+    if (e.key === 'Escape' && menuAberto) {
+      menuAberto = false
+      return
+    }
     // Ctrl K (ou ⌘K) abre a busca na matéria, em qualquer tela da matéria
     if (rota.tela !== 'materias' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
@@ -110,6 +119,7 @@
   // o array) dispararia outra, sem fim.
   let listaPedidaPara: string | null = null
   $effect(() => {
+    if (!auth.acesso_liberado) return
     if (!precisaListaDeMaterias(rota, untrack(() => materias), listaPedidaPara)) return
     if (rota.tela !== 'materias') listaPedidaPara = rota.uid
     void carregarMaterias()
@@ -117,10 +127,16 @@
 
   // Painel da matéria/unidade da rota (só recarrega quando muda a matéria ou a unidade pedida).
   $effect(() => {
+    if (!auth.acesso_liberado) return
     const alvo = painelACarregar(rota, {
       uid: estadoMateria.uid, unidade: estadoMateria.unidade, unidades: estadoMateria.painel?.unidades.map((u) => u.numero) ?? null,
     })
     if (alvo) void carregarPainel(alvo.uid, alvo.unidade)
+  })
+
+  $effect(() => {
+    void rota
+    menuAberto = false
   })
 
   const painel = $derived(rota.tela !== 'materias' && estadoMateria.uid === rota.uid ? estadoMateria.painel : null)
@@ -152,16 +168,18 @@
 
 <FaixaMotor />
 
-{#if rota.tela === 'materias'}
+{#if auth.carregado && !auth.acesso_liberado}
+  <TelaLogin onentrou={() => { listaPedidaPara = null; void carregarMaterias(); if (rota.tela !== 'materias') void carregarPainel(rota.uid, rota.tela === 'materia' ? rota.unidade : null) }} />
+{:else if rota.tela === 'materias'}
   <Materias {materias} onmudou={() => void carregarMaterias()} />
 {:else}
   <a class="pular" href="#conteudo" onclick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus() }}>Pular para o conteúdo</a>
   <div class="app">
-    <BarraLateral {rota} {materias} unidade={painel?.unidade ?? null} pendencias={painel?.importacoes_pendentes ?? 0} />
+    <BarraLateral {rota} {materias} unidade={painel?.unidade ?? null} pendencias={painel?.importacoes_pendentes ?? 0} aberta={menuAberto} onfechar={() => (menuAberto = false)} />
     <main id="conteudo" tabindex="-1" class:ajustada={rota.tela === 'materia' && (rota.area === 'documentos' || rota.area === 'listas')}>
       {#if painel}
         <BuscaMateria uid={painel.materia.uid} unidade={painel.unidade} {painel} aberta={busca.aberta} onfechar={() => (busca.aberta = false)} />
-        <Topo {painel} area={rota.tela === 'materia' ? rota.area : 'painel'} comUnidades={rota.tela === 'materia'}>
+        <Topo {painel} area={rota.tela === 'materia' ? rota.area : 'painel'} comUnidades={rota.tela === 'materia'} onmenu={() => (menuAberto = !menuAberto)}>
           {#snippet acoes()}
             <button class="acao-texto" onclick={() => void desfazer()} onmouseenter={nomearDesfazer} onfocus={nomearDesfazer}
               title={tituloDesfazer}>↶ Desfazer</button>
@@ -201,6 +219,7 @@
       <GavetaIA uid={rota.uid} onfechar={() => (ia.aberta = false)} />
     {/if}
     {#if ajuda.aberta}<Ajuda onfechar={() => (ajuda.aberta = false)} />{/if}
+    <BarraInferior {rota} unidade={painel?.unidade ?? null} />
   </div>
 {/if}
 
@@ -217,5 +236,13 @@
   main.ajustada { height: 100vh; display: flex; flex-direction: column; padding-bottom: 1.25rem; }
   .area { display: flex; flex-direction: column; gap: 1.2rem; padding-top: 0.6rem; }
   .area.ajustada { flex: 1; min-height: 0; }
+  @media (max-width: 900px) {
+    main { padding: 0.4rem 1rem 2.5rem; }
+    main.ajustada { height: auto; min-height: 100dvh; display: block; padding-bottom: 2.5rem; }
+    .area.ajustada { flex: none; }
+  }
+  @media (max-width: 640px) {
+    main, main.ajustada { padding: 0.4rem 0.9rem calc(4.5rem + env(safe-area-inset-bottom)); }
+  }
   @media print { main.ajustada, .area.ajustada { height: auto; display: block; } }
 </style>

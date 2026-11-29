@@ -357,6 +357,13 @@ class MensagemSaida(TypedDict):
     texto: str
     custo_brl: float
     criada_em: str
+    anexos: list[str]
+
+
+class AnexoEnviado(TypedDict):
+    caminho: str
+    mime: str
+    tamanho: int
 
 
 class ConversaResumo(TypedDict):
@@ -385,6 +392,16 @@ class EstadoAgente(TypedDict):
     teto: float
 
 
+class EstadoAuth(TypedDict):
+    remoto: bool
+    conta_configurada: bool
+    autenticado: bool
+    acesso_liberado: bool
+    local: bool
+    usuario: str | None
+    nome: str | None
+
+
 class ExercicioLivro(TypedDict):
     exercicio: Resultado
     resposta: Resultado | None       # do gabarito do livro, quando há
@@ -408,5 +425,5 @@ __all__ = [
     "Criado", "Ok", "ResumoMateria", "MateriaCriada", "Painel", "Marcado", "FonteResumo", "DocumentoComCorpo",
     "DetalheHistorico", "Desfeito", "ImportacaoSaida", "ResumoImportacao", "ResultadoBusca", "TextoSecao",
     "SecaoLivro", "GrupoHistorico", "ResumoSincronizacao", "ExercicioLivro", "ConversaSaida", "PacoteContexto",
-    "EstadoAgente",
+    "EstadoAgente", "EstadoAuth", "AnexoEnviado",
 ]

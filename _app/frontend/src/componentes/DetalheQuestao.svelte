@@ -123,6 +123,9 @@
 
   // só a página, na largura da coluna: sem a barra e a coluna de miniaturas do leitor de PDF do navegador
   const pdf = (pagina: number) => `${urlArquivo(uid, secao!.caminho, pagina)}&toolbar=0&navpanes=0&view=FitH`
+  const paginaImagem = (pagina: number) => `${API_BASE}/api/materias/${encodeURIComponent(uid)}/fontes/${secao!.fonte_id}/pagina/${pagina}`
+  const ehMovel = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && window.innerWidth <= 1024))
 
   const abas = $derived.by(() => {
     const lista: [Aba, string][] = [['ajuda', 'Ajuda da IA']]
@@ -180,9 +183,13 @@
       <div class="do-livro">
         <span class="rotulo">Exercício {questao.rotulo} no livro · p. {paginaLivro}</span>
         <a class="acao-texto" href={urlArquivo(uid, secao!.caminho, paginaLivro)} target="_blank" rel="noopener">Abrir em outra aba ↗</a>
-        {#key paginaLivro}
-          <iframe class="pagina" title={`Página ${paginaLivro} do livro, com o exercício ${questao.rotulo}`} src={pdf(paginaLivro)}></iframe>
-        {/key}
+        {#if ehMovel}
+          <div class="folha-pagina"><img src={paginaImagem(paginaLivro)} alt={`Página ${paginaLivro} do livro, com o exercício ${questao.rotulo}`} /></div>
+        {:else}
+          {#key paginaLivro}
+            <iframe class="pagina" title={`Página ${paginaLivro} do livro, com o exercício ${questao.rotulo}`} src={pdf(paginaLivro)}></iframe>
+          {/key}
+        {/if}
       </div>
     {:else if procurandoLivro}
       <p class="suave procurando">Procurando o exercício no livro…</p>
@@ -219,7 +226,11 @@
         </figure>
       {:else if paginaResposta && secao}
         <span class="suave">Respostas do livro · p. {paginaResposta} (procure o {questao.rotulo})</span>
-        <iframe class="pagina" title={`Página ${paginaResposta} das respostas do livro`} src={pdf(paginaResposta)}></iframe>
+        {#if ehMovel}
+          <div class="folha-pagina"><img src={paginaImagem(paginaResposta)} alt={`Página ${paginaResposta} das respostas do livro`} /></div>
+        {:else}
+          <iframe class="pagina" title={`Página ${paginaResposta} das respostas do livro`} src={pdf(paginaResposta)}></iframe>
+        {/if}
       {:else}
         <p>{doLivro.resposta.trecho}</p>
       {/if}
@@ -292,6 +303,9 @@
   .do-livro .acao-texto { font-size: 0.88rem; }
   /* a página do livro, no lugar do texto extraído: é onde o exercício está escrito direito */
   .pagina { grid-column: 1 / -1; width: 100%; height: min(34rem, 47vh); border: 1px solid var(--fio); border-radius: var(--raio); background: #fff; }
+  .folha-pagina { grid-column: 1 / -1; background: #f7f1e6; border-radius: var(--raio); padding: 0.4rem; }
+  .folha-pagina img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
+  :global([data-tema='editorial-escuro']) .folha-pagina { filter: brightness(0.94); }
   .procurando { margin: 0.8rem 0 0; font-size: 0.9rem; }
   .livro p { margin: 0; }
   .formula { padding: 0.5rem 0; border-top: 1px solid var(--fio); }
@@ -299,4 +313,14 @@
   .formula h3 { margin: 0 0 0.3rem; font-family: var(--fonte-texto); font-weight: 500; font-size: 0.95rem; }
   .tex { overflow-x: auto; }
   a.acao-texto { justify-self: start; }
+
+  @media (hover: none), (pointer: coarse) {
+    .teclas { display: none; }
+    .marca { padding: 0.35rem 0.25rem; }
+  }
+  @media (max-width: 720px) {
+    .teclas { display: none; }
+    .abas { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.2rem; }
+    .abas button { white-space: nowrap; }
+  }
 </style>
