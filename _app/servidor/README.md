@@ -32,6 +32,7 @@ RESTIC_REPOSITORY=s3:https://<ACCOUNT_ID>.r2.cloudflarestorage.com/studia-backup
 RESTIC_PASSWORD=<senha do restic>
 AWS_ACCESS_KEY_ID=<chave R2>
 AWS_SECRET_ACCESS_KEY=<segredo R2>
+AWS_DEFAULT_REGION=auto
 HC_PING_URL=https://hc-ping.com/<uuid>
 ALERTA_URL=https://ntfy.sh/<tópico-secreto>
 ```
@@ -99,7 +100,10 @@ sudo bash -c 'set -a; source /etc/studia/backup.env; restic restore latest --tar
       tempo de vida).
 - [ ] Queda simulada: `docker exec studia pkill -f "python -m estudos"` e o contêiner volta sozinho. (Não usar
       `docker kill`: pode contar como parada manual, e o `restart: unless-stopped` não religa.)
-- [ ] Desligar o notebook da tomada e religar: o STUDIA volta em até 2 min sem comando.
+- [ ] `sudo reboot`: o STUDIA e o túnel voltam em até 2 min sem comando.
+- [ ] Tirar o carregador: o notebook segue no ar pela bateria (`upower -i $(upower -e | grep BAT)` mostra
+      `discharging`). Num notebook "tirar da tomada" não corta a energia; a queda longa é coberta pelo
+      `CriticalPowerAction=PowerOff` e, sem "ligar com a tomada" na BIOS, alguém aperta o botão depois.
 - [ ] `sudo systemctl start studia-backup.service` termina, e o snapshot tem `materia.db` das matérias **e da
       lixeira** e `_estado/gasto_ia.db`, todos com `PRAGMA integrity_check` = `ok` depois de restaurar.
 - [ ] Calculadora: tempo de partida do SymPy/SciPy e memória (VSZ) medidos no notebook e anotados.
