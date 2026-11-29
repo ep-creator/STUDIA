@@ -45,11 +45,31 @@ def _host_sem_porta(bruto: str) -> str:
     texto = (bruto or "").strip().lower()
     if texto.startswith("[") and "]" in texto:
         return texto[1:texto.index("]")]
+    if texto.count(":") > 1:   # IPv6 já sem colchetes (ex.: "::1"): não tem porta para tirar
+        return texto
     return texto.rsplit(":", 1)[0]
 
 
+def eh_loopback(endereco: str | None) -> bool:
+    """O endereço TCP é do próprio computador (127.0.0.0/8, ::1 ou ::ffff:127.x)."""
+    try:
+        ip = ipaddress.ip_address((endereco or "").split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
 def eh_requisicao_local(scope) -> bool:
-    """Só é local quando veio para 127.0.0.1/localhost sem cabeçalhos de túnel/proxy (cloudflared também liga em 127.0.0.1)."""
+    """Só é local quando a conexão saiu do próprio PC, para 127.0.0.1/localhost, sem cabeçalhos de túnel/proxy.
+
+    O Host sozinho não basta: com --remoto o servidor escuta em 0.0.0.0 e qualquer aparelho do Wi-Fi pode mandar
+    "Host: localhost". E a conexão de loopback sozinha também não: o cloudflared do PC conecta de 127.0.0.1, mas manda
+    o domínio público e o IP do visitante."""
+    cliente = scope.get("client")
+    if not cliente or not eh_loopback(cliente[0]):
+        return False
     host = _host_sem_porta(cabecalho(scope, b"host"))
     if host not in HOSTS_LOCAIS:
         return False

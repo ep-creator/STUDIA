@@ -78,9 +78,16 @@ def remover(documento_id: int, ctx: Contexto = Depends(contexto_dep)) -> Ok:
     return {"ok": True}
 
 
+# As únicas pastas que a tela abre por /arquivos. O resto (materia.db, .indice/, .versoes/...) é interno da matéria.
+_PASTAS_ARQUIVOS = frozenset({"fontes", "conteudo", "figuras", "anexos_ia"})
+# São PDFs e fotos pessoais: nem o navegador nem a Cloudflare guardam cópia.
+_SEM_CACHE = {"Cache-Control": "private, no-store"}
+
+
 @router.get("/arquivos/{materia_uid}/{caminho:path}")
 def arquivo(caminho: str, materia: MateriaRef = Depends(materia_dep)) -> FileResponse:
     alvo = caminho_seguro(materia.pasta, caminho)
-    if not alvo.is_file():
+    partes = alvo.relative_to(materia.pasta.resolve()).parts
+    if len(partes) < 2 or partes[0] not in _PASTAS_ARQUIVOS or not alvo.is_file():
         raise NaoEncontrado(f"Arquivo não encontrado: {caminho}")
-    return FileResponse(alvo)
+    return FileResponse(alvo, headers=_SEM_CACHE)

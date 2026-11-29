@@ -107,6 +107,15 @@ def test_exercicio_do_livro(com_exercicios):
     assert "rosácea" in dados["exercicio"]["trecho"] and dados["resposta"] is None   # o 2 é curto: veio junto com o 1
 
 
+def test_recorte_do_exercicio_nao_fica_em_cache(com_exercicios, monkeypatch):
+    cliente, base, secao = com_exercicios
+    monkeypatch.setattr("estudos.api.rag.recortar_em", lambda *a, **k: b"\x89PNG")   # o corte em si tem testes próprios
+    assert cliente.get(f"{base}/secoes/{secao}/exercicios/1").status_code == 200   # monta o índice, como a tela faz
+    r = cliente.get(f"{base}/secoes/{secao}/exercicios/1/recorte")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.headers["cache-control"] == "private, no-store"
+
+
 def test_exercicio_inexistente_404(com_exercicios):
     cliente, base, secao = com_exercicios
     assert cliente.get(f"{base}/secoes/{secao}/exercicios/9").status_code == 404

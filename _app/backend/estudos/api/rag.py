@@ -122,8 +122,9 @@ def texto_da_secao(secao_id: int, ctx: Contexto = Depends(contexto_dep)) -> Text
     return {"secao_id": secao["id"], "codigo": secao["codigo"], "titulo": secao["titulo"], "texto": texto}
 
 
-# o recorte sai em milissegundos e muda quando o PDF ou a regra de corte mudam: guardar no navegador só traria imagem velha
-_SEM_CACHE = {"Cache-Control": "no-cache"}
+# o recorte sai em milissegundos e muda quando o PDF ou a regra de corte mudam: guardar no navegador só traria imagem
+# velha; e é página de livro pessoal, que a Cloudflare não pode guardar
+_SEM_CACHE = {"Cache-Control": "private, no-store"}
 
 
 def _faixa(achado) -> list[int]:
