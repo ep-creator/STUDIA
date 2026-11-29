@@ -9,6 +9,9 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+          # O Docker só sorteia endereços de .128 a .255. Assim o 172.28.0.2 fixo do cloudflared nunca é dado a
+          # outro contêiner (sem isto o studia, que sobe primeiro, pegava o .2 e o túnel não subia).
+          ip_range: 172.28.0.128/25
 
 # O que toda instância do app tem em comum (a do Enzo e, na Fase B, a do amigo)
 x-instancia: &instancia
