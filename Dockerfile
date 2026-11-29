@@ -13,9 +13,12 @@ ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.10
 FROM ${UV_IMAGE} AS uv
 
 FROM ${NODE_IMAGE} AS frontend
-WORKDIR /build
+# Mesmo layout do repositório: a tela de Ajuda importa '../../../../docs/guia.md?raw' a partir de
+# _app/frontend/src/componentes/, então o guia tem de estar em /build/docs/ e o frontend em /build/_app/frontend/.
+WORKDIR /build/_app/frontend
 COPY _app/frontend/package.json _app/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
+COPY docs/guia.md /build/docs/guia.md
 COPY _app/frontend/ ./
 RUN npm run build
 
@@ -49,7 +52,7 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
 
 COPY _app/backend/estudos ./estudos
 COPY _app/config.toml /app/_app/config.toml
-COPY --from=frontend /build/dist /app/_app/frontend/dist
+COPY --from=frontend /build/_app/frontend/dist /app/_app/frontend/dist
 
 # uid 1000: o mesmo dono de /srv/studia no host (o primeiro usuário do Ubuntu)
 USER 1000:1000

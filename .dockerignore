@@ -13,6 +13,8 @@
 !_app/frontend/svelte.config.js
 !_app/frontend/public/
 !_app/frontend/src/
+# A tela de Ajuda mostra o guia (importado como texto; as imagens dele ficam de fora)
+!docs/guia.md
 
 **/__pycache__
 **/*.pyc
