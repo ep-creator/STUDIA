@@ -111,7 +111,7 @@ def obter_embeddings(settings) -> Embeddings | None:
         if modelo in _falhas:
             return None
         try:
-            _instancias[modelo] = FastEmbed(modelo, Path(settings.app_dir) / ".modelos")
+            _instancias[modelo] = FastEmbed(modelo, Path(getattr(settings, "estado_dir", None) or settings.app_dir) / ".modelos")
             return _instancias[modelo]
         except Exception as erro:  # qualquer falha de carga: o app segue pela busca por texto
             _falhas.add(modelo)

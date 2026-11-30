@@ -96,6 +96,24 @@ def test_teto_pede_confirmacao(con, materia, ajustes, questao_do_livro):
     assert _tipos(saidas)[-1] == "fim"
 
 
+def test_teto_rigido_bloqueia_mesmo_confirmado(con, materia, ajustes, questao_do_livro):
+    rigido = dataclasses.replace(ajustes, teto_mensal_brl=0.0, teto_rigido=True)
+    for confirmado in (False, True):
+        saidas, modelo = _rodar(con, materia, rigido, f"questao:{questao_do_livro}", "tutor", [[Texto("oi")]],
+                                confirmado=confirmado)
+        assert _tipos(saidas) == ["erro"] and saidas[0].dados["motivo"] == "teto_atingido" and modelo.pedidos == []
+        assert saidas[0].dados["teto"] == 0.0 and "limite" in saidas[0].dados["detalhe"]
+
+
+def test_resposta_vai_para_o_registro_de_gasto(con, materia, ajustes, questao_do_livro):
+    from estudos.agente.gasto import Gasto
+    saidas, _ = _rodar(con, materia, ajustes, f"questao:{questao_do_livro}", "tutor", [[Texto("oi"), Uso(1000, 500)]])
+    custo = saidas[-1].dados["custo_brl"]
+    gasto = Gasto(ajustes.estado_dir, ajustes.workspace)
+    assert custo > 0 and gasto.total_do_mes(datetime.date.today()) == round(custo, 4)
+    assert saidas[-1].dados["total_mes"] == round(custo, 4)
+
+
 def test_limite_de_rodadas(con, materia, ajustes, questao_do_livro):
     curto = dataclasses.replace(ajustes, max_rodadas=2)
     busca = [Chamada("buscar", {"consulta": "triplas"})]

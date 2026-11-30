@@ -11,9 +11,10 @@ from contextlib import contextmanager
 from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, File, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from estudos.agente import conversas
+from estudos.agente.gasto import Gasto
 from estudos.agente.anexos import MAX_BYTES, salvar_anexo, validar_caminhos
 from estudos.agente.contexto import contexto_em_texto, montar_contexto
 from estudos.agente.ferramentas import Ambiente
@@ -34,15 +35,17 @@ router = APIRouter(tags=["agente"])
 _BASE = "/api/materias/{materia_uid}/agente"
 _ocupadas: set[tuple[str, str, str]] = set()   # (matéria, alvo, papel) respondendo agora: uma resposta por conversa
 _trava = threading.Lock()
+# A Cloudflare não pode juntar (nem comprimir) as linhas: a resposta tem de aparecer aos poucos no celular.
+_SEM_BUFFER = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
 
 
 def fabrica_padrao(settings: Settings) -> Modelo | None:
-    """O Gemini com a chave de _app/.segredos.toml; None sem chave. ESTUDOS_AGENTE_FALSO=1 liga o modelo de
+    """O Gemini com a chave (STUDIA_GEMINI_API_KEY ou .segredos.toml na pasta de estado); None sem chave. ESTUDOS_AGENTE_FALSO=1 liga o modelo de
     demonstração (para conferir a tela sem gastar)."""
     if os.environ.get("ESTUDOS_AGENTE_FALSO") == "1":
         from estudos.agente.demonstracao import ModeloDemonstracao
         return ModeloDemonstracao()
-    chave = ler_chave(settings.app_dir)
+    chave = ler_chave(settings.estado_dir)
     return Gemini(chave, settings.agente_modelo, settings.tempo_limite_s) if chave else None
 
 
@@ -107,7 +110,8 @@ def mensagem(pedido: PedidoAgente, request: Request, materia: MateriaRef = Depen
              settings: Settings = Depends(obter_settings)) -> StreamingResponse:
     """Eventos em NDJSON: texto, ferramenta, gravado, confirmar, erro, fim."""
     fabrica = getattr(request.app.state, "fabrica_modelo", None) or fabrica_padrao
-    return StreamingResponse(_gerar(pedido, materia, settings, fabrica), media_type="application/x-ndjson")
+    return StreamingResponse(_gerar(pedido, materia, settings, fabrica), media_type="application/x-ndjson",
+                             headers=_SEM_BUFFER)
 
 
 def _conversa(ctx: Contexto, alvo: str, papel: str, nova: bool = False) -> ConversaSaida:
@@ -151,11 +155,16 @@ def pacote(alvo: str, papel: str, atalho: str | None = None, ctx: Contexto = Dep
 @router.get("/api/agente/estado")
 def estado(settings: Settings = Depends(obter_settings)) -> EstadoAgente:
     demonstracao = os.environ.get("ESTUDOS_AGENTE_FALSO") == "1"   # responde sem chave: não pede a chave na tela
-    return {"chave_configurada": demonstracao or ler_chave(settings.app_dir) is not None, "modelo": settings.agente_modelo,
-            "total_mes": conversas.total_do_mes(settings.workspace, datetime.date.today()), "teto": settings.teto_mensal_brl}
+    return {"chave_configurada": demonstracao or ler_chave(settings.estado_dir) is not None,
+            "modelo": settings.agente_modelo,
+            "total_mes": Gasto(settings.estado_dir, settings.workspace).total_do_mes(datetime.date.today()),
+            "teto": settings.teto_mensal_brl, "teto_rigido": settings.teto_rigido,
+            "chave_bloqueada": settings.chave_bloqueada}
 
 
-@router.put("/api/agente/chave")
+@router.put("/api/agente/chave", responses={403: {"description": "A chave desta instância é fixa"}})
 def chave(corpo: ChaveAgente, settings: Settings = Depends(obter_settings)) -> Ok:
-    gravar_chave(settings.app_dir, corpo.chave)
+    if settings.chave_bloqueada:
+        return JSONResponse({"erro": "A chave do assistente desta conta é configurada pelo administrador."}, status_code=403)
+    gravar_chave(settings.estado_dir, corpo.chave)
     return {"ok": True}

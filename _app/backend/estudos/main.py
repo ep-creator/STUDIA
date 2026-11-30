@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from estudos.api import (
-    agente, app_web, auth,
+    agente, app_web, auth, saude,
     cronograma, documentos, fontes, formulas, historico, hoje, importacoes, listas, marcacoes, materias, painel, rag, topicos,
     unidades,
 )
@@ -19,7 +19,7 @@ from estudos.seguranca import AutenticacaoMiddleware, CaminhoInvalido, OrigemLoc
 ROUTERS = (
     auth.router, materias.router, painel.router, hoje.router, marcacoes.router, historico.router, unidades.router,
     topicos.router, listas.router, cronograma.router, formulas.router, documentos.router, importacoes.router,
-    rag.router, fontes.router, agente.router,
+    rag.router, fontes.router, agente.router, saude.router,
 )
 
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup noturno do STUDIA às 03:30 (America/Recife); reboot automático do kernel fica às 04:30
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# PC desligado às 03:30: roda assim que ligar
+Persistent=true
+
+[Install]
+WantedBy=timers.target

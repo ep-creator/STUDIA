@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from estudos.agente import conversas
+from estudos.agente.gasto import Gasto
 from estudos.agente.anexos import carregar_anexo
 from estudos.agente.contexto import contexto_em_texto, montar_contexto
 from estudos.agente.custo import custo_brl
@@ -59,12 +60,22 @@ def responder(
     anexos: list[str] | None = None,
 ) -> Iterator[Saida]:
     ajustes = ambiente.settings
-    if not confirmado:
-        total = conversas.total_do_mes(workspace, hoje)
-        if total + conversas.estimativa(workspace) > ajustes.teto_mensal_brl:
-            yield Saida("confirmar", {"total_mes": total, "teto": ajustes.teto_mensal_brl})
+    gasto = Gasto(ajustes.estado_dir, workspace)
+    # Com teto_rigido, `confirmado` não libera nada. Duas respostas começando juntas passam as duas pela conferência:
+    # o mês pode passar do teto por uma resposta (centavos). Aceito de propósito; o alerta de orçamento do projeto do
+    # Google cobre o resto.
+    if ajustes.teto_rigido or not confirmado:
+        total = gasto.total_do_mes(hoje)
+        if total + gasto.estimativa() > ajustes.teto_mensal_brl:
+            if ajustes.teto_rigido:
+                yield Saida("erro", {"motivo": "teto_atingido", "total_mes": total, "teto": ajustes.teto_mensal_brl,
+                                     "detalhe": f"O limite de R$ {ajustes.teto_mensal_brl:.2f} deste mês foi atingido."})
+            else:
+                yield Saida("confirmar", {"total_mes": total, "teto": ajustes.teto_mensal_brl})
             return
     con = ambiente.con
+    linha_uid = con.execute("SELECT uid FROM materia").fetchone()
+    materia_uid = linha_uid[0] if linha_uid else None
     conversa = conversas.conversa_ativa(con, ambiente.alvo, papel.nome)
     caminhos = list(anexos or [])
     turnos = _turnos(con, conversa.id, ambiente.raiz) + [
@@ -89,6 +100,8 @@ def responder(
         custo = custo_brl(ajustes, modelo.nome, entrada, saida)
         if not guardada and (resposta or entrada or saida):
             conversas.adicionar(con, conversa.id, "agente", "".join(resposta), entrada, saida, custo, modelo.nome)
+            if entrada or saida or custo:
+                gasto.registrar(materia_uid, modelo.nome, entrada, saida, custo)
         guardada = True
         return custo
 
@@ -145,5 +158,5 @@ def responder(
         if not guardada:
             guardar()
     custo = guardar()
-    yield Saida("fim", {"custo_brl": custo, "total_mes": conversas.total_do_mes(workspace, hoje),
+    yield Saida("fim", {"custo_brl": custo, "total_mes": gasto.total_do_mes(hoje),
                         "tokens_entrada": entrada, "tokens_saida": saida})

@@ -1,6 +1,6 @@
 """Conta pessoal do STUDIA: senha com scrypt, cookie assinado com HMAC e limite de tentativas.
 
-Credenciais e segredo de sessão ficam em `_app/.conta.toml` (fora do Git), estruturado por usuário para permitir
+Credenciais e segredo de sessão ficam em `.conta.toml` da pasta de estado (`_app/` no PC) (fora do Git), estruturado por usuário para permitir
 contas por convite no futuro sem mudar o formato.
 """
 
@@ -28,12 +28,12 @@ _SCRYPT_R = 8
 _SCRYPT_P = 1
 
 
-def _arquivo(app_dir: Path) -> Path:
-    return app_dir / _ARQUIVO
+def _arquivo(pasta: Path) -> Path:
+    return pasta / _ARQUIVO
 
 
-def _ler(app_dir: Path) -> dict:
-    caminho = _arquivo(app_dir)
+def _ler(pasta: Path) -> dict:
+    caminho = _arquivo(pasta)
     if not caminho.is_file():
         return {}
     return tomllib.loads(caminho.read_text(encoding="utf-8"))
@@ -43,8 +43,8 @@ def _escapar_toml(valor: str) -> str:
     return valor.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", "")
 
 
-def _gravar(app_dir: Path, dados: dict) -> None:
-    app_dir.mkdir(parents=True, exist_ok=True)
+def _gravar(pasta: Path, dados: dict) -> None:
+    pasta.mkdir(parents=True, exist_ok=True)
     linhas = [
         "# Conta do STUDIA (não vai para o Git)",
         f'segredo_sessao = "{_escapar_toml(dados["segredo_sessao"])}"',
@@ -59,7 +59,7 @@ def _gravar(app_dir: Path, dados: dict) -> None:
             f'papel = "{_escapar_toml(info.get("papel", "dono"))}"',
             "",
         ]
-    destino = _arquivo(app_dir)
+    destino = _arquivo(pasta)
     temp = destino.with_suffix(".toml.tmp")
     temp.write_text("\n".join(linhas), encoding="utf-8")
     temp.replace(destino)
@@ -88,8 +88,8 @@ def verificar_senha(senha: str, hash_salvo: str) -> bool:
         return False
 
 
-def tem_conta(app_dir: Path) -> bool:
-    return bool(_ler(app_dir).get("usuarios"))
+def tem_conta(pasta: Path) -> bool:
+    return bool(_ler(pasta).get("usuarios"))
 
 
 def _normalizar_usuario(usuario: str) -> str:
@@ -99,9 +99,9 @@ def _normalizar_usuario(usuario: str) -> str:
     return limpo
 
 
-def criar_conta(app_dir: Path, usuario: str, senha: str, nome: str = "") -> str:
+def criar_conta(pasta: Path, usuario: str, senha: str, nome: str = "") -> str:
     limpo = _normalizar_usuario(usuario)
-    dados = _ler(app_dir)
+    dados = _ler(pasta)
     usuarios = dict(dados.get("usuarios", {}))
     if usuarios:
         raise Conflito("Já existe uma conta configurada neste computador.")
@@ -112,25 +112,25 @@ def criar_conta(app_dir: Path, usuario: str, senha: str, nome: str = "") -> str:
         "criado_em": datetime.datetime.now().isoformat(timespec="seconds"),
         "papel": "dono",
     }
-    _gravar(app_dir, {"segredo_sessao": segredo, "usuarios": usuarios})
+    _gravar(pasta, {"segredo_sessao": segredo, "usuarios": usuarios})
     return limpo
 
 
-def alterar_senha(app_dir: Path, usuario: str, senha_atual: str, nova_senha: str) -> None:
-    dados = _ler(app_dir)
+def alterar_senha(pasta: Path, usuario: str, senha_atual: str, nova_senha: str) -> None:
+    dados = _ler(pasta)
     usuarios = dict(dados.get("usuarios", {}))
     info = usuarios.get(usuario)
     if info is None or not verificar_senha(senha_atual, info.get("hash_senha", "")):
         raise DadoInvalido("Senha atual incorreta.")
     usuarios[usuario] = {**info, "hash_senha": hashear_senha(nova_senha)}
-    _gravar(app_dir, {"segredo_sessao": dados["segredo_sessao"], "usuarios": usuarios})
+    _gravar(pasta, {"segredo_sessao": dados["segredo_sessao"], "usuarios": usuarios})
 
 
-def autenticar(app_dir: Path, usuario: str, senha: str) -> dict | None:
+def autenticar(pasta: Path, usuario: str, senha: str) -> dict | None:
     limpo = (usuario or "").strip().lower()
     if not limpo:
         return None
-    dados = _ler(app_dir)
+    dados = _ler(pasta)
     info = dados.get("usuarios", {}).get(limpo)
     if info is None or not verificar_senha(senha, info.get("hash_senha", "")):
         return None
@@ -151,8 +151,8 @@ def _assinar(segredo: str, payload: str) -> str:
     return _b64u_encode(mac)
 
 
-def emitir_token(app_dir: Path, usuario: str, agora: int | None = None) -> str:
-    dados = _ler(app_dir)
+def emitir_token(pasta: Path, usuario: str, agora: int | None = None) -> str:
+    dados = _ler(pasta)
     segredo = dados.get("segredo_sessao")
     if not segredo or usuario not in dados.get("usuarios", {}):
         raise DadoInvalido("Conta não encontrada.")
@@ -161,14 +161,14 @@ def emitir_token(app_dir: Path, usuario: str, agora: int | None = None) -> str:
     return f"{carga}.{_assinar(segredo, carga)}"
 
 
-def validar_token(app_dir: Path, token: str, agora: int | None = None) -> dict | None:
+def validar_token(pasta: Path, token: str, agora: int | None = None) -> dict | None:
     if not token or "." not in token:
         return None
     try:
         carga, assinatura = token.split(".", 1)
     except ValueError:
         return None
-    dados = _ler(app_dir)
+    dados = _ler(pasta)
     segredo = dados.get("segredo_sessao")
     if not segredo:
         return None

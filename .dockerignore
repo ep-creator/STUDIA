@@ -1,0 +1,21 @@
+# Lista de permissão: só entra na imagem o que está liberado aqui. Matérias (as atuais e as que vierem), .env,
+# .conta.toml, .segredos.toml e _dev-dados/ nunca vão para a imagem, mesmo que alguém crie uma pasta nova na raiz.
+*
+!_app/config.toml
+!_app/backend/pyproject.toml
+!_app/backend/uv.lock
+!_app/backend/estudos/
+!_app/frontend/package.json
+!_app/frontend/package-lock.json
+!_app/frontend/index.html
+!_app/frontend/tsconfig*.json
+!_app/frontend/vite.config.ts
+!_app/frontend/svelte.config.js
+!_app/frontend/public/
+!_app/frontend/src/
+# A tela de Ajuda mostra o guia (importado como texto; as imagens dele ficam de fora)
+!docs/guia.md
+
+**/__pycache__
+**/*.pyc
+_app/frontend/src/**/*.test.ts
