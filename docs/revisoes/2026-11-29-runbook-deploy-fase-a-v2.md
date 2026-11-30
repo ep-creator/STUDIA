@@ -197,10 +197,17 @@ Everything below must pass before Phase A counts as done. The README checklist i
 1. **Restore drill.** A backup that has never been restored doesn't count:
    ```bash
    sudo bash -a -c 'source /etc/studia/backup.env && restic restore latest --target /tmp/restauracao'
-   for f in $(sudo find /tmp/restauracao -name '*.db'); do echo "$(sudo sqlite3 "$f" 'PRAGMA integrity_check;') $f"; done
+   sudo find /tmp/restauracao -name '*.db' -exec sh -c 'echo "$(sqlite3 -readonly "$1" "PRAGMA integrity_check;")  $1"' _ {} \;
    sudo find /tmp/restauracao -name '*.pdf' | wc -l ; sudo find /srv/studia -name '*.pdf' -not -path '*/.indice/*' | wc -l
    sudo rm -rf /tmp/restauracao
    ```
+   Paths have spaces (`Calculo 2`), so use `find -exec`, never `for f in $(find …)`. `-readonly` stops `sqlite3` from
+   creating a file when it gets a broken path.
+
+   **Done on 2026-11-29:** 314 files restored, 103 of 103 PDFs, and all 5 databases `ok`: both subjects, both in
+   `_lixeira`, and `_estado/gasto_ia.db`. The backup is still local (laptop plus a weekly copy on Windows); R2 comes
+   later.
+
    **Expected:**
    - `ok` for both subjects, both databases in `_lixeira/`, and `_estado/gasto_ia.db`;
    - the same PDF count in both places.
