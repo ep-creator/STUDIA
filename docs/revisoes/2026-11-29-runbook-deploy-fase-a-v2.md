@@ -172,7 +172,7 @@ first time the image is built.
    sudo install -m 755 studia-alerta.sh /usr/local/sbin/studia-alerta.sh
    sudo install -m 644 studia-backup.service studia-backup.timer /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now studia-backup.timer
-   echo 'DEVICESCAN -a -n standby -M exec /usr/local/sbin/studia-alerta.sh' | sudo tee /etc/smartd.conf
+   echo 'DEVICESCAN -a -n standby -m <nomailer> -M exec /usr/local/sbin/studia-alerta.sh' | sudo tee /etc/smartd.conf
    sudo systemctl restart smartmontools
    sudo bash -a -c 'source /etc/studia/backup.env && restic init'
    ```

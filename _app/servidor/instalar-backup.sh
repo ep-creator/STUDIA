@@ -51,11 +51,14 @@ install -m 755 "$AQUI/studia-alerta.sh" /usr/local/sbin/studia-alerta.sh
 install -m 644 "$AQUI/studia-backup.service" "$AQUI/studia-backup.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now studia-backup.timer
-if ! grep -q studia-alerta /etc/smartd.conf 2>/dev/null; then
-  [ -f /etc/smartd.conf ] && cp -n /etc/smartd.conf /etc/smartd.conf.original
-  echo 'DEVICESCAN -a -n standby -M exec /usr/local/sbin/studia-alerta.sh' > /etc/smartd.conf
-  systemctl restart smartmontools 2>/dev/null || systemctl restart smartd 2>/dev/null || true
+# "-m <nomailer>": sem e-mail no servidor; o smartd só roda o script do -M exec (sem -m, o -M é erro fatal)
+LINHA_SMARTD='DEVICESCAN -a -n standby -m <nomailer> -M exec /usr/local/sbin/studia-alerta.sh'
+if ! grep -qxF "$LINHA_SMARTD" /etc/smartd.conf 2>/dev/null; then
+  if [ -f /etc/smartd.conf ] && [ ! -f /etc/smartd.conf.original ]; then cp /etc/smartd.conf /etc/smartd.conf.original; fi
+  echo "$LINHA_SMARTD" > /etc/smartd.conf
 fi
+systemctl restart smartmontools 2>/dev/null || systemctl restart smartd 2>/dev/null || true
+echo "smartd: $(systemctl is-active smartmontools 2>/dev/null || systemctl is-active smartd)"
 
 # 3. Repositório (pasta com setgid: o que o restic criar herda o grupo do enzo)
 if [[ "$RESTIC_REPOSITORY" == /* ]]; then

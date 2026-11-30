@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Alerta para o celular: grava no journal e manda para ALERTA_URL (ex.: um tópico do ntfy.sh). Instalar em
-# /usr/local/sbin/. O servidor não tem e-mail, então o smartd usa este script (-M exec) em vez de -m root.
+# /usr/local/sbin/. O servidor não tem e-mail, então o smartd usa este script (-m <nomailer> -M exec) em vez de -m root.
 # Uso: studia-alerta.sh "mensagem"   (o smartd passa a mensagem em SMARTD_FULLMESSAGE)
 set -uo pipefail
 [ -r /etc/studia/backup.env ] && { set -a; source /etc/studia/backup.env; set +a; }
