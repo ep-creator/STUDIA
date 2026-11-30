@@ -68,6 +68,7 @@ laptop to Cloudflare.
 | **GitHub** `ep-creator/STUDIA` | github.com (public repo; the old name `plataforma-estudos` redirects) | The code; the server pulls from `main` |
 | **Ubuntu Server 26.04.1 LTS** | laptop | Headless OS; kernel `7.0.0-44-generic` |
 | **Docker Engine + Compose** (v5.8.1) | laptop | Runs the two containers, restarts them if they crash or after a reboot |
+| **Beszel** `0.21.2` (Hub + Agent) | containers `beszel`, `beszel-agent` (`/opt/beszel`) | Mobile-friendly web dashboard for CPU, RAM, temp, disk, Wi-Fi and Docker containers; bound to `127.0.0.1:8090` and exposed privately over HTTPS via `tailscale serve --bg 8090` (never public) |
 | **cloudflared** `2026.11.2` | container `studia-tunnel` | The tunnel connector. Its version is pinned in `stack.env`; update it on purpose |
 | **STUDIA image** `studia:<commit>` | container `studia` | Built from `Dockerfile`: Python 3.13.13, uv 0.13.10, frontend built with Node 24.15.0 |
 | **OpenSSH** | laptop | Key-only login (`01-hardening.conf`: no passwords, no root login) |
@@ -156,6 +157,7 @@ laptop to Cloudflare.
 | `/srv/studia/_lixeira/` | | Subjects in the trash |
 | `/srv/studia/_estado/` | `700` | `.conta.toml` (login), `.segredos.toml` (Gemini key), `gasto_ia.db` (monthly spend) |
 | `/opt/studia-app/` | `enzo` | Clone of the repo on `main`; `.versao` holds the commit of the running image |
+| `/opt/beszel/` | `enzo` | Separate Beszel compose stack (`docker-compose.yml`, `beszel_data/`, `.env` `600` with agent public key) |
 | `/etc/studia/stack.env` | `root:enzo 640` | `CLOUDFLARED_TAG`, `CF_TUNNEL_TOKEN` |
 | `/etc/studia/backup.env` | `root 600` | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `COPIA_GRUPO` |
 | `/var/backups/studia-restic/` | `root:enzo`, readable by the group only | The encrypted backup repository |
@@ -198,6 +200,7 @@ Never edit a `materia.db` by hand.
 
 | What | Command (on the server) |
 |---|---|
+| Visual dashboard (phone / PC, Tailscale) | Open `https://studiaserver.<tailnet>.ts.net` (Beszel; installable as PWA) |
 | Containers up and healthy? | `docker ps` |
 | App requests, live | `docker logs -f studia` (Ctrl+C to stop) |
 | Tunnel connected? | `docker logs studia-tunnel 2>&1 \| grep -i "registered tunnel connection"` |
@@ -321,7 +324,8 @@ Everything is encrypted with the **backup password**. Without it, neither copy c
 - [ ] **Backup password:** change it (`restic key passwd`, then the same value in `backup.env`), since it appeared in
       a chat.
 - [ ] **Alerts to the phone:** `ALERTA_URL` (an ntfy.sh topic) and `HC_PING_URL` (Healthchecks.io, period 1 day,
-      grace 2 h) in `backup.env`. Without them, alerts only go to the server's journal.
+      grace 2 h) in `backup.env` (can also plug `ntfy://ntfy.sh/<topic>` into Beszel Settings → Notifications). Without
+      them, alerts only go to the server's journal.
 - [ ] **Uptime monitor** (UptimeRobot or similar) on `https://studia.enzop.dev.br/api/saude`.
 
 **Later:**
