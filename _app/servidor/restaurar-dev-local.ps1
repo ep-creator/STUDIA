@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Traz o último backup do servidor (R2) para _dev-dados\ no Windows, para testar mudanças com as matérias reais.
+  Traz o último backup para _dev-dados\ no Windows, para testar mudanças com as matérias reais.
 
 .DESCRIPTION
   - Só leitura do backup: nada volta para o servidor. _dev-dados\ é descartável e fica fora do Git e da imagem.
@@ -8,16 +8,18 @@
     Use -ComEstado quando precisar mesmo.
   - Confere cada banco com PRAGMA integrity_check. Rodar este script também é o teste de restauração "de outra máquina".
 
-  Precisa do restic (winget install restic.restic) e das credenciais num arquivo fora do repositório,
-  no mesmo formato do /etc/studia/backup.env (RESTIC_REPOSITORY, RESTIC_PASSWORD, AWS_ACCESS_KEY_ID,
-  AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION). Padrão: $env:USERPROFILE\.studia\backup.env
+  Precisa do restic (winget install restic.restic). De onde vem o backup:
+  - padrão: a cópia semanal deste PC (%USERPROFILE%\STUDIA-backup-restic, feita por copiar-backup-para-pc.ps1);
+    o restic pede a senha do backup na hora (ela fica no gerenciador de senhas, não num arquivo);
+  - com um arquivo de credenciais no formato do /etc/studia/backup.env (ex.: R2 no futuro), passe -Credenciais.
 
 .EXAMPLE
   .\_app\servidor\restaurar-dev-local.ps1
   cd _app\backend; .venv\Scripts\python.exe -m estudos --workspace ..\..\_dev-dados
 #>
 param(
-    [string]$Credenciais = (Join-Path $env:USERPROFILE ".studia\backup.env"),
+    [string]$Credenciais = "",
+    [string]$Repositorio = (Join-Path $env:USERPROFILE "STUDIA-backup-restic"),
     [string]$Snapshot = "latest",
     [switch]$ComEstado
 )
@@ -31,17 +33,22 @@ $Python = Join-Path $Raiz "_app\backend\.venv\Scripts\python.exe"
 if (-not (Get-Command restic -ErrorAction SilentlyContinue)) {
     throw "restic não encontrado. Instale com: winget install restic.restic (e abra um terminal novo)."
 }
-if (-not (Test-Path -LiteralPath $Credenciais)) {
-    throw "Credenciais não encontradas em $Credenciais. Copie do gerenciador de senhas (formato do backup.env)."
-}
-
-# Variáveis só para este processo: nada fica salvo no Windows
-foreach ($linha in Get-Content -LiteralPath $Credenciais -Encoding UTF8) {
-    if ($linha -match '^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$') {
-        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim().Trim('"'), "Process")
+if ($Credenciais) {
+    if (-not (Test-Path -LiteralPath $Credenciais)) { throw "Credenciais não encontradas em $Credenciais." }
+    # Variáveis só para este processo: nada fica salvo no Windows
+    foreach ($linha in Get-Content -LiteralPath $Credenciais -Encoding UTF8) {
+        if ($linha -match '^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$') {
+            [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim().Trim('"'), "Process")
+        }
     }
+    if (-not $env:AWS_DEFAULT_REGION) { $env:AWS_DEFAULT_REGION = "auto" }
+} else {
+    if (-not (Test-Path -LiteralPath (Join-Path $Repositorio "config"))) {
+        throw "Não há cópia do backup em $Repositorio. Rode antes: .\_app\servidor\copiar-backup-para-pc.ps1"
+    }
+    $env:RESTIC_REPOSITORY = $Repositorio
+    Remove-Item Env:RESTIC_PASSWORD -ErrorAction SilentlyContinue   # o restic pede a senha
 }
-if (-not $env:AWS_DEFAULT_REGION) { $env:AWS_DEFAULT_REGION = "auto" }
 
 # Só esvazia uma pasta que este script criou: um caminho errado não apaga nada
 if (Test-Path -LiteralPath $Destino) {

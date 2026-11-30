@@ -25,31 +25,45 @@ CF_TUNNEL_TOKEN=<token do túnel studia-linux>
 # FRIEND_GEMINI_API_KEY=<chave do projeto do Google do amigo>
 ```
 
-`/etc/studia/backup.env` (só root; guardar senha e chaves também no gerenciador de senhas ANTES do primeiro backup):
+## Backup: notebook toda noite, Windows toda semana
 
-```
-RESTIC_REPOSITORY=s3:https://<ACCOUNT_ID>.r2.cloudflarestorage.com/studia-backups
-RESTIC_PASSWORD=<senha do restic>
-AWS_ACCESS_KEY_ID=<chave R2>
-AWS_SECRET_ACCESS_KEY=<segredo R2>
-AWS_DEFAULT_REGION=auto
-HC_PING_URL=https://hc-ping.com/<uuid>
-ALERTA_URL=https://ntfy.sh/<tópico-secreto>
-```
+Sem R2 por enquanto (pede cartão). Dois lugares, com o mesmo repositório restic criptografado:
 
-## Instalar os scripts do host (uma vez)
+| Onde | Quando | Protege contra |
+|---|---|---|
+| `/var/backups/studia-restic` no notebook | toda noite às 03:30 (`studia-backup.timer`) | erro, bug, banco corrompido; volta a qualquer um dos últimos 14 dias, 8 semanas e 6 meses |
+| `%USERPROFILE%\STUDIA-backup-restic` no PC Windows | domingo às 13:00, ou assim que o PC ligar (tarefa "STUDIA - copia do backup") | SSD do notebook morrer, notebook quebrar |
+
+Nenhum dos dois cobre o que atinge a casa inteira (roubo, incêndio, surto de energia). Para isso, o R2 depois: é só
+trocar `RESTIC_REPOSITORY` no `backup.env` para `s3:https://<ACCOUNT_ID>.r2.cloudflarestorage.com/studia-backups` e
+acrescentar `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_DEFAULT_REGION=auto`.
+
+**Instalar no notebook (uma vez):**
 
 ```bash
-cd /opt/studia-app/_app/servidor
-sudo install -m 750 studia-backup.sh /usr/local/sbin/studia-backup.sh
-sudo install -m 755 studia-alerta.sh /usr/local/sbin/studia-alerta.sh
-sudo install -m 644 studia-backup.service studia-backup.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now studia-backup.timer
-# SMART: alerta pelo script, não por e-mail (o servidor não tem e-mail)
-echo 'DEVICESCAN -a -n standby -M exec /usr/local/sbin/studia-alerta.sh' | sudo tee /etc/smartd.conf
-sudo systemctl restart smartmontools
-sudo bash -c 'set -a; source /etc/studia/backup.env; restic init'   # cria o repositório no R2, uma vez
+cd /opt/studia-app && git pull --ff-only
+sudo bash _app/servidor/instalar-backup.sh
 ```
+
+O instalador:
+- gera a senha do backup e mostra **uma vez** (guardar no gerenciador de senhas: sem ela nenhuma das cópias abre);
+- escreve `/etc/studia/backup.env`;
+- instala `studia-backup.sh`, `studia-alerta.sh`, o timer das 03:30 e o alerta do `smartd` (pelo script, não por
+  e-mail: o servidor não tem e-mail);
+- cria o repositório, roda o primeiro backup e o `restic check`.
+
+`/etc/studia/backup.env` fica assim (só root):
+
+```
+RESTIC_REPOSITORY=/var/backups/studia-restic
+RESTIC_PASSWORD=<gerada pelo instalador>
+COPIA_GRUPO=enzo        # o enzo pode LER o repositório, para a cópia do Windows buscar por scp
+# Opcionais: HC_PING_URL=https://hc-ping.com/<uuid>   ALERTA_URL=https://ntfy.sh/<tópico>
+```
+
+**No Windows:** a tarefa agendada roda `copiar-backup-para-pc.ps1`. Ela baixa numa pasta nova e só troca a anterior
+quando a nova chegou inteira; o histórico fica em `%USERPROFILE%\.studia\copia-backup.log`. Para rodar na hora:
+`.\_app\servidor\copiar-backup-para-pc.ps1`.
 
 ## Primeira subida
 
@@ -95,7 +109,7 @@ traga o último backup para `_dev-dados\` (descartável, fora do Git; nada volta
 
 ```powershell
 winget install restic.restic        # uma vez
-# credenciais do gerenciador de senhas em %USERPROFILE%\.studia\backup.env (mesmo formato do backup.env)
+# usa a cópia semanal deste PC e pede a senha do backup (do gerenciador de senhas)
 .\_app\servidor\restaurar-dev-local.ps1            # sem _estado (conta, chave, gasto); -ComEstado traz junto
 cd _app\backend; .venv\Scripts\python.exe -m estudos --workspace ..\..\_dev-dados
 ```

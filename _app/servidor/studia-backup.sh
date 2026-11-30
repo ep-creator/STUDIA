@@ -5,10 +5,12 @@
 #     Rodar SQLite como root aqui criaria -wal/-shm de root e trancaria o app fora dos próprios bancos.
 #  2. O resto (PDFs, resumos, conta, chave): rsync sem nenhum *.db. As duas regras se espelham: o passo 1 copia todo
 #     *.db menos .indice/ e _backup_dbs/, que é exatamente o que o rsync pula. Matérias, lixeira e _estado entram.
-#  3. Uma árvore só em $STAGING -> restic -> Cloudflare R2. Sem --exclude='*.db' no restic: aqui os bancos são as cópias.
+#  3. Uma árvore só em $STAGING -> restic. Sem --exclude='*.db' no restic: aqui os bancos são as cópias.
+#     O repositório é o do backup.env: uma pasta no próprio notebook (/var/backups/studia-restic, cópia semanal para o
+#     PC Windows por copiar-backup-para-pc.ps1) ou, mais tarde, o R2 (s3:https://...).
 set -euo pipefail
 
-# RESTIC_REPOSITORY, RESTIC_PASSWORD, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, HC_PING_URL, ALERTA_URL
+# RESTIC_REPOSITORY, RESTIC_PASSWORD; opcionais: COPIA_GRUPO, HC_PING_URL, ALERTA_URL, AWS_* (só para o R2)
 set -a
 source /etc/studia/backup.env
 set +a
@@ -46,6 +48,12 @@ done
 
 restic backup --tag studia --host studiaserver "$STAGING"
 restic forget --prune --tag studia --keep-daily 14 --keep-weekly 8 --keep-monthly 6
+# Repositório local: legível pelo grupo do enzo (só leitura), para a cópia semanal do Windows buscar por scp.
+# O conteúdo é criptografado pelo restic; sem a senha, a cópia não abre.
+if [[ "$RESTIC_REPOSITORY" == /* && -n "${COPIA_GRUPO:-}" ]]; then
+  chgrp -R "$COPIA_GRUPO" "$RESTIC_REPOSITORY"
+  chmod -R g+rX,g-w,o-rwx "$RESTIC_REPOSITORY"
+fi
 rm -rf "$STAGING"   # cópia sem criptografia: não fica no disco
 
 # Espaço livre abaixo de 15% vira alerta (o backup em si deu certo)
