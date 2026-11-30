@@ -225,6 +225,24 @@ Everything below must pass before Phase A counts as done. The README checklist i
    - record both;
    - if the cold start takes more than ~1.5 s, plan the switch to `forkserver` with preload;
    - the VSZ sets `RLIMIT_AS` in Phase C.
+
+   **Done on 2026-11-29** (i5-5200U, inside the container, `OPENBLAS_NUM_THREADS=1`, 3 runs):
+
+   | Measurement | Result |
+   |---|---|
+   | Cold start: spawn + `sympy` + `scipy.integrate` + one `quad` | **1.57–1.62 s** (sympy 0.44 s, scipy 0.66 s) |
+   | Worker peak memory | **VmPeak ≈ 256 MB** (virtual), **VmHWM ≈ 104 MB** (resident) |
+   | Derivative / closed-form integral / polar double integral / system | 1.13 s / 0.99 s / 1.29 s / 1.06 s, all correct |
+   | Integral with no closed form (`exp(-x^2)*sin(x^3)` from 0 to 2) | 6.66 s: SymPy uses its whole 5 s, then the numeric phase finishes in ~1.6 s; correct result |
+
+   **Decisions:**
+   - **`forkserver`:** not now. The cold start is right at the threshold, but every tested calculation fits easily
+     within its 5 s. The only slow case comes from SymPy using its full time before the numeric fallback, which
+     `forkserver` doesn't change.
+   - **Phase C cap:** `RLIMIT_AS` of **512 MB**, about twice the measured peak, keeping `OPENBLAS_NUM_THREADS=1`.
+     The plan's original 512 MB guess only fits because of the single-thread setting.
+   - **Possible improvement, not urgent:** for definite integrals, try the numeric method first, or in parallel. A
+     difficult integral would then take ~1.6 s instead of ~6.6 s.
 7. **Merge:**
    - open the PR `servidor/fase-a-container` → `main` and merge it;
    - then, on the laptop: `cd /opt/studia-app && git switch main && git pull`.

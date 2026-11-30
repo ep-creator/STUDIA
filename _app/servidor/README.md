@@ -88,6 +88,20 @@ sudo bash -c 'set -a; source /etc/studia/backup.env; restic restore latest --tar
 # a pasta pronta fica em /tmp/restauracao/var/backups/studia-staging/studia/
 ```
 
+## Testar no Windows com as matérias reais
+
+O Windows não tem mais as matérias (as pastas viraram `_arquivado-…`). Para testar uma mudança com dados reais,
+traga o último backup para `_dev-dados\` (descartável, fora do Git; nada volta para o servidor):
+
+```powershell
+winget install restic.restic        # uma vez
+# credenciais do gerenciador de senhas em %USERPROFILE%\.studia\backup.env (mesmo formato do backup.env)
+.\_app\servidor\restaurar-dev-local.ps1            # sem _estado (conta, chave, gasto); -ComEstado traz junto
+cd _app\backend; .venv\Scripts\python.exe -m estudos --workspace ..\..\_dev-dados
+```
+
+O script confere cada banco com `integrity_check`: rodá-lo é também o teste de restauração de outra máquina.
+
 ## Conferências da Fase A (antes de dar como pronta)
 
 - [ ] `curl -s https://studia.enzop.dev.br/api/saude`: `fuso` = `America/Recife` e `data_local` = data de Recife.
