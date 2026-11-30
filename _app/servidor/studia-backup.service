@@ -1,5 +1,5 @@
 [Unit]
-Description=Backup do STUDIA (bancos consistentes + arquivos -> restic -> R2)
+Description=Backup do STUDIA (bancos consistentes + arquivos -> restic)
 Wants=network-online.target
 After=network-online.target docker.service
 
