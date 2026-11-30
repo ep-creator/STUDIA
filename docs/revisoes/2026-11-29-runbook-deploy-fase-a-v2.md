@@ -209,8 +209,10 @@ Everything below must pass before Phase A counts as done. The README checklist i
    - **expected:** the backup runs first, `studia` comes back healthy within 30 s, and `studia-tunnel` keeps the same
      uptime in `docker ps`.
 3. **Simulated crash:**
-   - run `docker exec studia pkill -f "python -m estudos"`. Don't use `docker kill`, which can count as a manual
+   - kill the app process from inside the container with the Python one-liner under "Queda simulada" in
+     `_app/servidor/README.md`. The slim image has no `pkill`. Don't use `docker kill`, which can count as a manual
      stop;
+   - **done on 2026-11-29:** it came back healthy in about 6 s (`RestartCount` 0 → 1);
    - **expected:** the container comes back by itself and turns healthy.
 4. **Restart:** `sudo reboot`. Within about 2 minutes, all of these should be back without any command:
    - `studia` and `studia-tunnel`;

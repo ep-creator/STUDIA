@@ -98,8 +98,13 @@ sudo bash -c 'set -a; source /etc/studia/backup.env; restic restore latest --tar
 - [ ] A resposta do assistente aparece aos poucos no celular (streaming).
 - [ ] `deploy.sh` termina e o site volta em até 30 s sem o túnel reiniciar (`docker ps`: `studia-tunnel` com o mesmo
       tempo de vida).
-- [ ] Queda simulada: `docker exec studia pkill -f "python -m estudos"` e o contêiner volta sozinho. (Não usar
+- [ ] Queda simulada: matar o processo do app por dentro e ver o contêiner voltar sozinho (`RestartCount` sobe 1,
+      saudável em segundos). A imagem slim não tem `pkill`; o próprio Python acha e mata o processo. (Não usar
       `docker kill`: pode contar como parada manual, e o `restart: unless-stopped` não religa.)
+      ```bash
+      docker exec studia python -c "import os; [os.kill(int(p), 9) for p in os.listdir('/proc') if p.isdigit() and int(p) not in (1, os.getpid()) and b'-m estudos' in open(f'/proc/{p}/cmdline', 'rb').read().replace(b'\0', b' ')]"
+      docker inspect -f '{{.State.Health.Status}} restarts={{.RestartCount}}' studia
+      ```
 - [ ] `sudo reboot`: o STUDIA e o túnel voltam em até 2 min sem comando.
 - [ ] Tirar o carregador: o notebook segue no ar pela bateria (`upower -i $(upower -e | grep BAT)` mostra
       `discharging`). Num notebook "tirar da tomada" não corta a energia; a queda longa é coberta pelo
