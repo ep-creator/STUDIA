@@ -82,10 +82,18 @@ def test_confirmar(amb):
 def test_estimativa_no_teto(amb):
     uid = amb.con.execute("SELECT uid FROM materia").fetchone()[0]
     Gasto(amb.settings.estado_dir, amb.settings.workspace).registrar(uid, "gemini-4-neon", 1, 1, 5.0)
-    s = dataclasses.replace(amb.settings, teto_mensal_brl=5.50)   # Gasto.estimativa() (R$ 5) bloquearia; esta leitura não
+    estimado = ia.estimar(amb.con, amb.materia.pasta, amb.imp, amb.settings).custo_estimado_brl
+    s = dataclasses.replace(amb.settings, teto_mensal_brl=round(5.0 + estimado + 0.01, 2))   # cabe esta leitura, não a do tutor
     leitor = LeitorFalso([TUDO])
-    assert ia.estimar(amb.con, amb.materia.pasta, amb.imp, s).custo_estimado_brl < 0.50
     assert _ler(amb, leitor, settings=s).motivo is None and len(leitor.pedidos) == 1
+
+
+def test_estimativa_conta_o_raciocinio(amb):
+    """Sem teto de raciocínio, o gemini-4-neon gastou de 4 500 a 6 500 tokens de saída por documento (avaliação de
+    2026-12-01); com 3 000 a estimativa ficava na metade do real e o teto do mês deixava passar leituras demais."""
+    paginas = ia.estimar(amb.con, amb.materia.pasta, amb.imp, amb.settings).paginas
+    medido = custo_brl(amb.settings, amb.settings.importacao_ia_modelo, paginas * 800 + 1500, 5500)
+    assert ia.estimar(amb.con, amb.materia.pasta, amb.imp, amb.settings).custo_estimado_brl >= medido
 
 
 def test_arquivo_grande(amb):

@@ -1,10 +1,12 @@
 # Avaliação da leitura com IA — 2026-12-01
 
-`python -m estudos.avaliacao importacao-ia`, modelo `gemini-3.8-flash`, chave do Enzo. Compara o que a IA leu com o
-que já estava **confirmado** nas matérias arquivadas (Cálculo 2, Geometria Analítica). Gasto total das rodadas de
-hoje: cerca de **R$ 0,60**.
+`python -m estudos.avaliacao importacao-ia`, chave do Enzo. Compara o que a IA leu com o que já estava **confirmado**
+nas matérias arquivadas (Cálculo 2, Geometria Analítica). Gasto das rodadas de hoje: cerca de **R$ 0,60** com o
+`gemini-3.8-flash` e **R$ 3,36** com o `gemini-4-neon`.
 
-## Rodada final (esquema com todas as partes obrigatórias)
+**Modelo em uso: `gemini-4-neon`** (última seção). As seções até "Metas" são do `gemini-3.8-flash`, o modelo anterior.
+
+## Rodada final com gemini-3.8-flash (esquema com todas as partes obrigatórias)
 
 | Documento | Provas | Tópicos | Outras matérias | Provas inventadas | Lido | Custo | Segundos |
 |---|---|---|---|---|---|---|---|
@@ -75,3 +77,8 @@ Total da rodada de 9 documentos: **R$ 3,36** (R$ 0,23 a R$ 0,61 por documento).
 - **Sem estourar tempo na rodada completa:** `Calendario.pdf (texto)` terminou em **37,6 s** com 100% das provas (antes estourava 75 s com o Flash); Área II, Programa e imagem ficaram cerca de 2× mais rápidos (23,8 s, 26,9 s e 26,9 s).
 - **Sigla `"ga"`:** nesta rodada ficou em 60% (3 de 5 provas) contra 100% (5 de 5) usando o nome completo `"Geometria Analítica"`. Numa verificação isolada seguinte com `--so "[ga]"` após reforçar o pedido ao usuário, a chamada estourou o limite de **170 s** (`tempo_esgotado`, R$ 0,00).
 - **Custo:** cerca de 10× acima do `gemini-3.8-flash` (R$ 0,23–0,61 contra R$ 0,02–0,06), pelo preço maior por token e pelo raciocínio sem teto fixo.
+  Pelos custos, cada leitura gastou de 4 500 a 6 500 tokens de saída (resposta + raciocínio); a estimativa do botão
+  (e a conferência do teto do mês) passou a contar 6 000, em vez de 3 000.
+- **Tempo esgotado conta R$ 0,00, mas pode ter custado:** quando o app desiste aos 170 s, o Gemini pode já ter gerado
+  (e cobrado) a resposta; sem a resposta, o app não sabe quantos tokens foram e o total do mês fica abaixo do real.
+  Conferir de vez em quando no painel de faturamento do Google.

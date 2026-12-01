@@ -23,13 +23,12 @@ from estudos.modelos import Importacao
 from estudos.repos import _base, importacoes, leituras_ia, materia
 from estudos.seguranca import caminho_seguro
 
-PEDIDO = "Extraia o planejamento desta disciplina."
 NADA_ENCONTRADO = "A IA não encontrou planejamento desta disciplina neste arquivo."
 POUCAS_DATAS = "Poucas datas encontradas; confira o documento original e, se faltou algo, tente ler de novo."
 _PROMPT = Path(__file__).parent / "prompts" / "planejamento.md"
 _TOKENS_POR_PAGINA = 800
 _TOKENS_PROMPT = 1500
-_TOKENS_SAIDA = 3000
+_TOKENS_SAIDA = 6000   # resposta + raciocínio: o gemini-4-neon sem teto de raciocínio gastou 4 500–6 500 (2026-12-01)
 
 
 def _texto(nulo: bool = False) -> dict:
@@ -105,7 +104,7 @@ def _arquivo(con, raiz: Path, imp: Importacao) -> tuple[dict, Path]:
 
 
 def estimar(con, raiz: Path, imp: Importacao, settings: Settings) -> Estimativa:
-    """Custo provável de ler este arquivo (o real aparece depois): páginas × 800 tokens + o pedido, 3 000 de saída."""
+    """Custo provável de ler este arquivo (o real aparece depois): páginas × 800 tokens + o pedido, 6 000 de saída."""
     fonte, caminho = _arquivo(con, raiz, imp)
     paginas = max(1, int(fonte["paginas"] or 1))
     if caminho.suffix.lower() == ".txt":

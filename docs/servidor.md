@@ -128,7 +128,9 @@ laptop to Cloudflare.
 - **Settings** (`[importacao]` in `_app/config.toml`, overridable in `<estado>/config.toml`):
   - `ia_modelo = "gemini-4-neon"`: the model for reading (must have a price in `[precos]`, or startup fails);
   - `ia_tempo_limite_s = 170`: the read runs in a background thread (the POST answers 202 and the screen polls the
-    GET every 2 s), so Cloudflare's 100 s cutoff no longer applies; above 170 s it fails with "tempo esgotado";
+    GET every 2 s), so Cloudflare's 100 s cutoff no longer applies; above 170 s it fails with "tempo esgotado".
+    A timed-out read is recorded as R$ 0 because the app never sees the token count, but Google may still bill it:
+    check the Google billing page now and then;
   - `ia_max_paginas = 20` and `ia_max_mb = 12`: bigger files are refused before any call.
 - **Spend:** reads go to the same `gasto_ia.db` and respect the same monthly cap (`teto_rigido` included) as the tutor.
 - **Data:** migration `0008_leitura_ia.sql` adds the `leitura_ia` table (the raw AI result, model, tokens and cost of

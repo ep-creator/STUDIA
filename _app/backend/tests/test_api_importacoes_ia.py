@@ -156,7 +156,7 @@ def test_estimativa(api, monkeypatch):
     _, cliente, nova = api
     _, base, imp = nova("Cálculo 2")
     r = cliente.get(f"{base}/{imp}/estimativa-ia").json()
-    assert r["paginas"] == 4 and r["pode"] is True and r["motivo"] is None and 0 < r["custo_estimado_brl"] < 0.5
+    assert r["paginas"] == 4 and r["pode"] is True and r["motivo"] is None and 0 < r["custo_estimado_brl"] < 1.0   # gemini-4-neon: ~R$ 0,50 reais num PDF de 4 páginas
     monkeypatch.delenv("STUDIA_GEMINI_API_KEY")
     r = cliente.get(f"{base}/{imp}/estimativa-ia").json()
     assert r["pode"] is False and r["motivo"] == "sem_chave"
