@@ -121,6 +121,21 @@ laptop to Cloudflare.
   - `fastembed` became optional;
   - the tutor prompts were added to the package data.
 
+### Smart import: "Ler com IA" (branch `importacao/ia`)
+
+- **What it adds:** photos (JPG/PNG/WebP) and `.txt` uploads, paste (Ctrl+V / "Colar texto"), and a "Ler com IA" button
+  that sends a planning document to Gemini and fills the program / calendar / course-info drafts.
+- **Settings** (`[importacao]` in `_app/config.toml`, overridable in `<estado>/config.toml`):
+  - `ia_modelo = "gemini-3.8-flash"`: the model for reading (must have a price in `[precos]`, or startup fails);
+  - `ia_tempo_limite_s = 75`: one synchronous call; above that the read fails with "tempo esgotado";
+  - `ia_max_paginas = 20` and `ia_max_mb = 12`: bigger files are refused before any call.
+- **Spend:** reads go to the same `gasto_ia.db` and respect the same monthly cap (`teto_rigido` included) as the tutor.
+- **Data:** migration `0008_leitura_ia.sql` adds the `leitura_ia` table (the raw AI result, model, tokens and cost of
+  each read) to each subject's `materia.db`. It applies by itself when a subject is opened, after the backup
+  `deploy.sh` already takes. Nothing new to install on the server.
+- **Evaluation:** `python -m estudos.avaliacao importacao-ia [--so trecho] [--gravar]` reads the real planning
+  documents and compares with what was confirmed; results in `docs/avaliacoes/`.
+
 ### Phase A.2: container and server scripts (PR #20)
 
 - **`Dockerfile`:** runs the code from source in the repo's folder layout. `.dockerignore` is an allowlist, so no
