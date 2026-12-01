@@ -21,8 +21,11 @@ Gemini, se você configurar a chave).
 ## Criar uma matéria
 
 1. Na tela inicial, clique em **＋ Nova matéria** e dê um nome (ex.: *Cálculo 2*).
-2. Vá em **＋ Adicionar material** (a matéria vazia já mostra os três passos) e solte os PDFs da disciplina na área tracejada: programa, calendário, informações da turma,
-   livros, listas de exercícios, slides. Pode mandar tudo de uma vez, em qualquer ordem.
+2. Vá em **＋ Adicionar material** (a matéria vazia já mostra os três passos) e solte os arquivos da disciplina na área tracejada: programa, calendário, informações da turma,
+   livros, listas de exercícios, slides. Pode mandar tudo de uma vez, em qualquer ordem. Além de PDF, a área aceita
+   **fotos** (JPG, PNG, WebP; do iPhone, exporte como JPG) e **textos** (.txt). Também dá para **colar** (Ctrl+V em
+   qualquer ponto da tela): um print vira uma imagem, um texto copiado (do SIGAA, do WhatsApp, do Classroom) vira um
+   .txt. No celular, use **Colar texto**.
 3. Cada arquivo entra na **fila** com um estado:
    - **pronto**: o app entendeu tudo com segurança;
    - **revisar N**: N itens pedem a sua conferência.
@@ -32,6 +35,32 @@ Gemini, se você configurar a chave).
    **Guardar como referência**: o PDF vai para a Biblioteca sem criar nada.
 
 Nada é gravado sem a sua confirmação. Itens marcados com **conferir** são os que o app não teve certeza.
+
+### Ler com IA
+
+Para programa, calendário e informações da turma, o botão **Ler com IA** manda o arquivo para o Gemini e preenche o
+rascunho com o que ele achou. Use quando:
+
+- o arquivo é uma **foto** ou um **texto colado** (o app sozinho só lê PDF: o rascunho chega vazio, pedindo a IA);
+- o PDF tem um formato que o app não entendeu (o rascunho veio vazio ou com pouca coisa);
+- o documento é de **várias disciplinas** (ex.: o calendário de provas da área): a IA fica só com o que é desta matéria.
+
+Como funciona:
+
+- Ao lado do botão aparece a **estimativa** (ex.: *≈ R$ 0,60 · 4 páginas*). O custo entra no total do mês, junto com o
+  assistente, e respeita o mesmo **teto mensal**. Arquivos acima de 20 páginas ou 12 MB não vão para a IA.
+- Se o rascunho já tinha algo, o app pergunta antes de **substituir**.
+- A leitura leva de 25 s a 1 min e roda no servidor: dá para recarregar a página ou bloquear o celular, e ao voltar
+  para o arquivo o app continua mostrando o andamento.
+- Um mesmo arquivo pode trazer mais de uma coisa (o calendário e o programa, por exemplo): a IA cria um rascunho para
+  cada uma, e eles aparecem na fila com o tipo ao lado do nome.
+- O rascunho mostra **lido pela IA**, o modelo e o custo, a observação da IA e os avisos (ex.: *1 data fora do
+  semestre*). Datas e tópicos sem certeza vêm marcados com **conferir**.
+
+**Corrigir antes de confirmar:** no calendário, clique em **N aulas ▸** (ou **editar ▸**, numa unidade só com prova)
+para ver as datas: dá para trocar a data e o horário, mudar a aula de unidade ou remover. No programa, os títulos das
+unidades e dos tópicos são editáveis (renomear um tópico recalcula as seções do livro ligadas a ele). Nas informações da
+turma, professor, e-mail, horários, referências e critérios. Depois, **Confirmar** como sempre.
 
 <img src="imagens/importar.png" alt="Tela de Importar com a área para soltar os PDFs" width="760">
 

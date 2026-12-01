@@ -85,6 +85,10 @@ No painel Zero Trust, a rota pública `studia.enzop.dev.br` aponta para `http://
 Faz o backup (se falhar, para), `git pull`, gera `studia:<commit>`, recria **todas** as instâncias do app (nunca o
 túnel), espera ficarem saudáveis e guarda as 3 imagens mais novas.
 
+A leitura com IA (`importacao/ia`) não pede nada novo no servidor: usa a mesma chave do Gemini e o mesmo teto. A
+migração `0008_leitura_ia` roda sozinha quando cada matéria é aberta, depois do backup do deploy. Para voltar para
+uma versão anterior a ela, é o caso **com migração** abaixo.
+
 ## Voltar versão
 
 - **Sem migração de banco no meio** (o caso comum):

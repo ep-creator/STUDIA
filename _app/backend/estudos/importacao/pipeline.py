@@ -433,13 +433,80 @@ def editar(con, importacao_id: int, proposta: dict) -> Importacao:
 
 
 # ---------------- entrada e reprocessamento ----------------
-def receber_arquivo(con, raiz: Path, origem: Path, nome_original: str, settings: Settings) -> Importacao:
+_TIPOS_SO_PDF = ("livro", "lista", "slides", "prova")
+_PARA_LER_COM_IA = 'Use "Ler com IA" para extrair o planejamento.'
+
+
+def rascunho_vazio(tipo: str) -> dict:
+    """O rascunho de um tipo quando nada foi lido (foto ou texto ainda sem leitura com IA), no formato das regras."""
+    if tipo == "programa":
+        return {"unidades": [], "revisar": True}
+    if tipo == "calendario":
+        return {"ano": None, "unidades": [], "eventos": [], "revisar": True}
+    if tipo == "turma":
+        return {"professor": None, "email": None, "horarios": [], "referencias": [], "criterios": [], "revisar": True}
+    return {"observacao": "Arquivo guardado na Biblioteca."}
+
+
+def classificacao_manual(tipo: str) -> dict:
+    return {"tipo": tipo, "confianca": 1.0, "sinais": {}, "revisar": False}
+
+
+_classificacao_manual = classificacao_manual
+_TIPOS_DA_LEITURA = ("programa", "calendario", "turma")
+
+
+def parte_da_leitura(con, imp: Importacao, tipo: str) -> dict | None:
+    """O rascunho de `tipo` guardado na leitura com IA desta importação, sem chamar o modelo de novo."""
+    if imp.leitura_ia_id is None or tipo not in _TIPOS_DA_LEITURA:
+        return None
+    from estudos.importacao.ia_rascunhos import para_rascunhos
+    from estudos.repos import leituras_ia
+    return para_rascunhos(leituras_ia.obter(con, imp.leitura_ia_id).resultado).get(tipo)
+
+
+def criar_ou_atualizar_irma(con, fonte_id: int, tipo: str, rascunho: dict, leitura_id: int,
+                            ignorar: int | None = None) -> int:
+    """Rascunho irmão (outro tipo do mesmo arquivo): atualiza o pendente desse tipo, ou cria um. Nunca duplica."""
+    existente = next((i for i in importacoes.pendentes_da_fonte(con, fonte_id) if i.tipo == tipo and i.id != ignorar), None)
+    if existente is not None:
+        importacoes.atualizar_proposta(con, existente.id, rascunho, tipo)
+        alvo = existente.id
+    else:
+        alvo = importacoes.criar(con, fonte_id, tipo, rascunho)
+    importacoes.vincular_leitura(con, alvo, leitura_id)
+    return alvo
+
+
+def _receber_sem_pdf(con, raiz: Path, origem: Path, nome_original: str, fonte_id: int | None) -> Importacao:
+    """Foto ou texto: guardado como 'outro', sem regras. O rascunho pede a leitura com IA e não conta como pronto."""
+    if fonte_id is None:
+        caminho = _destino_livre(raiz, "fontes/documentos", nome_original)
+        destino = caminho_seguro(raiz, caminho)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(origem, destino)
+        try:
+            with operacao(con, f"Receber {PurePath(nome_original).name}", raiz) as op:
+                fonte_id = fontes.registrar(op, "outro", caminho, PurePath(nome_original).stem, 1, origem=ORIGEM)
+        except BaseException:
+            destino.unlink(missing_ok=True)
+            raise
+    proposta = {"classificacao": _classificacao_manual("outro"), "observacao": _PARA_LER_COM_IA, "revisar": True}
+    return importacoes.obter(con, importacoes.criar(con, fonte_id, "outro", proposta))
+
+
+def receber_arquivo(con, raiz: Path, origem: Path, nome_original: str, settings: Settings,
+                    formato: str = "pdf") -> Importacao:
     sha = sha256_arquivo(origem)
     existente = con.execute("SELECT id FROM fonte WHERE sha256 = ?", (sha,)).fetchone()
     if existente:
-        imp = importacoes.por_fonte(con, existente["id"])
-        if imp is not None and imp.estado == "proposta":
-            return imp  # mesmo arquivo ainda em revisão; descartado ou já confirmado ganha proposta nova
+        # o mesmo arquivo com algum rascunho ainda em revisão (pode haver irmãos) devolve esse rascunho;
+        # descartado ou confirmado ganha um novo
+        pendentes = importacoes.pendentes_da_fonte(con, existente["id"])
+        if pendentes:
+            return pendentes[0]
+    if formato != "pdf":
+        return _receber_sem_pdf(con, raiz, origem, nome_original, existente["id"] if existente else None)
     doc = abrir_pdf(origem)
     classificacao = classificar(doc, nome_original)
     tipo = classificacao.tipo
@@ -467,8 +534,17 @@ def reprocessar(con, raiz: Path, importacao_id: int, tipo: str, settings: Settin
     if imp.estado != "proposta":
         raise Conflito(f"A importação {importacao_id} já está '{imp.estado}'.")
     fonte = _base.obter(con, "fonte", {"id": imp.fonte_id})
-    doc = abrir_pdf(caminho_seguro(raiz, fonte["caminho"]))
-    proposta = propor(con, doc, tipo, Path(fonte["caminho"]).name, settings, None, imp.fonte_id)
+    if imp.leitura_ia_id is not None and tipo in _TIPOS_DA_LEITURA:   # já lido com a IA: a parte guardada, sem nova chamada
+        proposta = derivar(con, tipo, {"classificacao": classificacao_manual(tipo),
+                                       **(parte_da_leitura(con, imp, tipo) or rascunho_vazio(tipo))}, settings, imp.fonte_id)
+    elif Path(fonte["caminho"]).suffix.lower() != ".pdf":   # foto ou texto: as regras não leem; nada de abrir como PDF
+        if tipo in _TIPOS_SO_PDF:
+            raise DadoInvalido("Livros e listas precisam ser PDF.")
+        proposta = derivar(con, tipo, {"classificacao": _classificacao_manual(tipo), **rascunho_vazio(tipo)}, settings,
+                           imp.fonte_id)
+    else:
+        doc = abrir_pdf(caminho_seguro(raiz, fonte["caminho"]))
+        proposta = propor(con, doc, tipo, Path(fonte["caminho"]).name, settings, None, imp.fonte_id)
     with operacao(con, f"Marcar {Path(fonte['caminho']).name} como {tipo}", raiz) as op:
         _base.atualizar(op, "fonte", {"id": imp.fonte_id}, {"tipo": tipo})
     importacoes.atualizar_proposta(con, importacao_id, proposta, tipo)

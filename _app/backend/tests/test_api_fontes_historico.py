@@ -69,3 +69,10 @@ def test_diferenca_de_documento_editado_duas_vezes(cliente, uid):
 
 def test_grupo_inexistente_da_404(cliente, uid):
     assert cliente.get(f"/api/materias/{uid}/historico/999").status_code == 404
+
+
+def test_pagina_de_fonte_nao_pdf(cliente, uid, tmp_path):
+    base = f"/api/materias/{uid}/importacoes"
+    imp = cliente.post(base, files={"arquivo": ("planejamento.txt", "Aula 1: Vetores".encode(), "text/plain")}).json()
+    r = cliente.get(f"/api/materias/{uid}/fontes/{imp['fonte_id']}/pagina/1")
+    assert r.status_code == 422 and "não é um PDF" in r.json()["erro"]

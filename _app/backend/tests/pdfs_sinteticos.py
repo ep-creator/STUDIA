@@ -4,8 +4,11 @@ from pathlib import Path
 
 import pymupdf
 
-# Arquivos reais de Cálculo 2 (os testes que os usam pulam se a pasta não existir)
-REAL = Path(__file__).resolve().parents[3] / "Calculo 2"
+# Arquivos reais de Cálculo 2 (os testes que os usam pulam se a pasta não existir). Desde 2026-11-29 a matéria vive
+# no servidor: no PC ela fica arquivada (_arquivado-…) ou restaurada do backup em _dev-dados/. Só leitura.
+_RAIZ = Path(__file__).resolve().parents[3]
+REAL = next((p for p in (_RAIZ / "Calculo 2", _RAIZ / "_arquivado-Calculo 2", _RAIZ / "_dev-dados" / "Calculo 2")
+             if p.is_dir()), _RAIZ / "Calculo 2")
 FONTES = REAL / "fontes"
 DISCIPLINA = FONTES / "documentos"   # programa, calendário, turma, exercícios e as listas 1 e 2
 LISTAS = FONTES / "listas"           # listas 3 a 6

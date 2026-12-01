@@ -29,7 +29,7 @@ include = ["estudos*"]
 
 [tool.setuptools.package-data]
 # Tudo que o código lê por __file__ tem de estar aqui, senão some numa instalação que não seja editável.
-estudos = ["db/migracoes/*.sql", "agente/papeis/*.md", "avaliacao/gabaritos/*.toml"]
+estudos = ["db/migracoes/*.sql", "agente/papeis/*.md", "avaliacao/gabaritos/*.toml", "importacao/prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

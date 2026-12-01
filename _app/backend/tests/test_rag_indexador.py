@@ -212,3 +212,17 @@ def test_paginas_so_do_capitulo_continuam_no_indice(con, materia):
     assert "texto próprio do capítulo" in texto_cap and "mais texto do capítulo 16" in texto_cap
     assert any("multiplicadores" in t["texto"] for t in trechos if t["secao_id"] == sub)
     assert not any("multiplicadores" in t["texto"] for t in trechos if t["secao_id"] == cap)   # sem repetir a subseção
+
+
+def test_fonte_imagem_indexada_uma_vez_sem_aviso(con, materia, monkeypatch):
+    caminho = materia.pasta / "fontes/documentos/print.png"
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    caminho.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 40)
+    with operacao(con, "foto", materia.pasta) as op:
+        f = fontes.registrar(op, "outro", "fontes/documentos/print.png", "print", 1, origem="importado")
+    primeira = sincronizar(con, materia.pasta)
+    assert not any("print.png" in a for a in primeira.avisos)
+    lidas = []
+    monkeypatch.setattr(indexador, "ler_paginas_limpas", lambda c: lidas.append(c) or ([], 0))
+    segunda = sincronizar(con, materia.pasta)
+    assert not any("print.png" in a for a in segunda.avisos) and lidas == [] and _trechos(materia, fonte_id=f) == []

@@ -8,7 +8,7 @@ from fastapi.responses import Response
 
 from estudos.api.deps import Contexto, contexto_dep
 from estudos.api.respostas import FonteResumo, SecaoLivro
-from estudos.erros import NaoEncontrado
+from estudos.erros import DadoInvalido, NaoEncontrado
 from estudos.repos import _base, fontes, livros
 from estudos.seguranca import caminho_seguro
 
@@ -42,6 +42,8 @@ def pagina_em_png(
     if linha is None:
         raise NaoEncontrado(f"Arquivo {fonte_id} não encontrado")
     pdf = caminho_seguro(ctx.materia.pasta, linha["caminho"])
+    if pdf.suffix.lower() != ".pdf":
+        raise DadoInvalido("Esta fonte não é um PDF.")
     if not pdf.is_file():
         raise NaoEncontrado(f"Arquivo não encontrado: {linha['caminho']}")
     with pymupdf.open(pdf) as doc:

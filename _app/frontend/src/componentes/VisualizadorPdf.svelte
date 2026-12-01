@@ -23,10 +23,19 @@
     requisitar<SecaoLivro[]>('GET', `/api/materias/${uid}/fontes/${fonte.id}/secoes`).then((s) => (secoes = s), erro)
   })
 
+  // Fotos e textos entram pela importação com IA: não são PDF, então nada de páginas nem visor de PDF
+  const extensao = $derived((fonte.caminho.match(/\.[^./]+$/)?.[0] ?? '').toLowerCase())
+  const imagem = $derived(['.png', '.jpg', '.jpeg', '.webp'].includes(extensao))
+  const texto = $derived(extensao === '.txt')
   const totalPaginas = $derived(fonte.paginas ?? null)
   const srcPagina = $derived(`${API_BASE}/api/materias/${encodeURIComponent(uid)}/fontes/${fonte.id}/pagina/${pagina}`)
 </script>
 
+{#if imagem}
+  <div class="folha"><img class="pagina-img" src={urlArquivo(uid, fonte.caminho)} alt={fonte.titulo || fonte.caminho} /></div>
+{:else if texto}
+  <p class="suave">Texto colado ou enviado · <a class="acao-texto" href={urlArquivo(uid, fonte.caminho)} target="_blank" rel="noopener">abrir</a></p>
+{:else}
 <div class="pdf">
   <div class="barra-pdf">
     {#if secoes.length}
@@ -59,6 +68,7 @@
     {/key}
   {/if}
 </div>
+{/if}
 
 <style>
   .pdf { display: grid; gap: 0.6rem; }

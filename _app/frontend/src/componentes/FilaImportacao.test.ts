@@ -6,7 +6,7 @@ import { avisos } from '../estado/avisos.svelte'
 import FilaImportacao from './FilaImportacao.svelte'
 
 function imp(id: number, fonte_id: number, pendencias: number, tipo = 'lista'): ImportacaoSaida {
-  return { id, fonte_id, tipo, estado: 'proposta', proposta: {}, criada_em: '2026-10-22T10:00:00', confirmada_em: null, pendencias }
+  return { id, fonte_id, tipo, estado: 'proposta', proposta: {}, criada_em: '2026-10-22T10:00:00', confirmada_em: null, pendencias, leitura_ia: null }
 }
 
 type Rota = (url: string, init: RequestInit) => [number, unknown] | undefined
@@ -84,6 +84,14 @@ test('cada arquivo mostra o estado em texto: pronto ou conferir N; área de solt
   render(FilaImportacao, { uid: 'ab', selecionada: null, onselecionar: vi.fn(), versao: 0 })
   const lista = await screen.findByRole('list', { name: 'Arquivos para conferir' })
   await waitFor(() => expect([...lista.querySelectorAll('.estado')].map((e) => e.textContent?.trim())).toEqual(['conferir 2', 'pronto']))
-  expect(screen.getByRole('region', { name: 'Soltar arquivos para importar' })).toHaveTextContent(/Solte os PDFs aqui ou\s*escolha arquivos/)
+  expect(screen.getByRole('region', { name: 'Soltar arquivos para importar' })).toHaveTextContent(/Solte PDFs, fotos ou textos aqui ou\s*escolha arquivos/)
   expect(screen.queryByText(/Pode mandar tudo de uma vez/)).toBeNull()
+})
+
+test('cada arquivo mostra o tipo ao lado do nome (irmãos do mesmo arquivo não parecem repetidos)', async () => {
+  motor(fontes, (url, init) => (url.includes('/importacoes?') && (init.method ?? 'GET') === 'GET'
+    ? [200, [imp(10, 1, 1, 'calendario'), imp(11, 1, 0, 'programa')]] : undefined))
+  render(FilaImportacao, { uid: 'ab', selecionada: null, onselecionar: vi.fn(), versao: 0 })
+  const lista = await screen.findByRole('list', { name: 'Arquivos para conferir' })
+  await waitFor(() => expect([...lista.querySelectorAll('.tipo')].map((e) => e.textContent?.trim())).toEqual(['Calendário', 'Programa']))
 })

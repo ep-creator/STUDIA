@@ -328,6 +328,14 @@ class Desfeito(TypedDict):
     desfeito: GrupoHistorico | None
 
 
+class LeituraIAResumo(TypedDict):
+    modelo: str
+    custo_brl: float
+    lida_em: str
+    observacoes: str      # nota do modelo sobre o documento ("cobre a Área II inteira; mantive só …")
+    avisos: list[str]     # o que a validação descartou ou marcou para conferir
+
+
 class ImportacaoSaida(TypedDict):
     id: int
     fonte_id: int
@@ -337,6 +345,7 @@ class ImportacaoSaida(TypedDict):
     criada_em: str
     confirmada_em: str | None
     pendencias: int
+    leitura_ia: LeituraIAResumo | None
 
 
 class ResumoImportacao(TypedDict):
@@ -437,3 +446,32 @@ __all__ = [
     "SecaoLivro", "GrupoHistorico", "ResumoSincronizacao", "ExercicioLivro", "ConversaSaida", "PacoteContexto",
     "EstadoAgente", "EstadoAuth", "AnexoEnviado",
 ]
+
+
+class IrmaLeitura(TypedDict):
+    id: int
+    tipo: str
+
+
+class LeituraIASaida(TypedDict):
+    importacao: ImportacaoSaida | None   # None quando nada foi lido (motivo preenchido)
+    irmas: list[IrmaLeitura]             # rascunhos dos outros tipos achados no mesmo arquivo
+    custo_brl: float
+    avisos: list[str]
+    motivo: str | None                   # sem_chave, teto_atingido ou confirmar: nada foi enviado nem gasto
+    total_mes: float | None
+    teto: float | None
+
+
+class LeituraIAEstado(TypedDict):
+    estado: str                          # lendo, pronto, erro ou nenhuma (nada lido desde que o motor subiu)
+    resultado: LeituraIASaida | None     # pronto: a leitura (ou o motivo de não ter lido)
+    erro: str | None                     # erro: a mensagem
+    motivo: str | None                   # erro: tempo_esgotado, indisponivel, conflito ou falha
+
+
+class EstimativaIA(TypedDict):
+    paginas: int
+    custo_estimado_brl: float
+    pode: bool
+    motivo: str | None                   # sem_chave, teto_atingido ou grande_demais

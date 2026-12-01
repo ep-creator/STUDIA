@@ -106,6 +106,8 @@ def indexar_fonte(indice, con, raiz: Path, fonte_id: int, avisos: list[str], lim
     if not caminho.is_file():
         avisos.append(f"{fonte['caminho']}: arquivo não encontrado; fora da busca")
         return None
+    if caminho.suffix.lower() != ".pdf":   # foto ou texto da importação com IA: fica fora da busca, sem aviso e sem
+        return 0                           # reabrir a cada sincronização (0 trechos entra no estado)
     try:  # leitura por fonte e posição: fórmulas no lugar e símbolos das fontes de matemática traduzidos
         paginas, sem_traducao = ler_paginas_limpas(caminho)
     except PdfInvalido as e:

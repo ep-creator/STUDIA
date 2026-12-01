@@ -10,6 +10,7 @@
   import PropostaProgramaView from '../componentes/PropostaPrograma.svelte'
   import PropostaTurmaView from '../componentes/PropostaTurma.svelte'
   import CabecalhoProposta from '../componentes/CabecalhoProposta.svelte'
+  import LerComIA from '../componentes/LerComIA.svelte'
   import { avisar, erro } from '../estado/avisos.svelte'
   import { desfazer } from '../estado/desfazer'
   import { recarregar } from '../estado/materia.svelte'
@@ -41,9 +42,13 @@
       const salvo = await requisitar<ImportacaoSaida>('PUT', `${base}/${id}`, proposta)
       if (imp?.id === id) imp = { ...salvo, proposta: edicao!.proposta }   // mantém o que já foi editado depois
       versao++
+      return salvo
     }, (e) => {
       erro(e)
       requisitar<ImportacaoSaida>('GET', `${base}/${id}`).then((atual) => { if (selecionada === id) abrir(atual) }, erro)
+    }, (salvo) => {
+      // fila vazia: a proposta do motor já vem recalculada (ex.: seções de um tópico renomeado)
+      if (imp?.id === id) abrir(salvo as ImportacaoSaida)
     })
   }
 
@@ -118,6 +123,7 @@
       await requisitar('POST', `${base}/${imp.id}/descartar`)
       selecionada = null
       versao++
+      void recarregar()
     } catch (e) {
       erro(e)
     }
@@ -134,6 +140,7 @@
     {#if imp}
       {@const p = imp.proposta as { classificacao: { tipo: string; confianca: number; revisar: boolean } }}
       <div class="cabeca"><CabecalhoProposta tipo={imp.tipo} classificacao={p.classificacao} ontrocar={trocarTipo} /></div>
+      <LerComIA {base} {imp} onlida={(r) => { if (r.importacao) abrir(r.importacao); versao++; void recarregar() }} onabrir={(id) => (selecionada = id)} />
 
       <!-- só o corpo rola: o cabeçalho (com o seletor de tipo) e o rodapé (Confirmar) ficam sempre à vista -->
       <div class="corpo">
@@ -146,9 +153,9 @@
       {:else if imp.tipo === 'livro'}
         <PropostaLivroView proposta={imp.proposta as PropostaLivro} alterar={alterar<PropostaLivro>} />
       {:else if imp.tipo === 'calendario'}
-        <PropostaCalendarioView proposta={imp.proposta as PropostaCalendario} />
+        <PropostaCalendarioView proposta={imp.proposta as PropostaCalendario} alterar={alterar<PropostaCalendario>} {unidades} />
       {:else if imp.tipo === 'turma'}
-        <PropostaTurmaView proposta={imp.proposta as PropostaTurma} />
+        <PropostaTurmaView proposta={imp.proposta as PropostaTurma} alterar={alterar<PropostaTurma>} />
       {:else}
         <p class="suave">{(imp.proposta as PropostaOutro).observacao}</p>
       {/if}

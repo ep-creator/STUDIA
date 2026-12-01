@@ -1,4 +1,5 @@
 """`python -m estudos.avaliacao busca|vinculos --materia "Calculo 2"` — mede contra o gabarito e imprime a tabela.
+`python -m estudos.avaliacao importacao-ia [--so trecho] [--gravar]` — lê os documentos reais com a IA (gasta: pergunte).
 
 A matéria só é lida: cada configuração usa um índice temporário. Com --gravar, a tabela vai para docs/avaliacoes/.
 Saída: 0 se avaliou, 2 se a matéria ou o gabarito não existem.
@@ -56,6 +57,9 @@ def _arquivo_gabarito(materia: str, tipo: str) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["importacao-ia"]:
+        return _importacao_ia(argv[1:])
     parser = argparse.ArgumentParser(prog="estudos.avaliacao", description="Avalia a busca ou os vínculos de uma matéria contra o gabarito.")
     parser.add_argument("tipo", choices=["busca", "vinculos", "contexto"])
     parser.add_argument("--materia", required=True, help="nome da pasta da matéria (ex.: \"Calculo 2\")")
@@ -135,6 +139,45 @@ def _vinculos(args, pasta: Path, arquivo: Path, configs) -> int:
     if args.gravar:
         texto = f"# Avaliação dos vínculos — {args.materia}\n\nGabarito: `{arquivo.name}` ({total} itens)\n\n{tabela}"
         print(f"gravado em {gravar(texto, WORKSPACE / 'docs' / 'avaliacoes', args.tipo, datetime.date.today(), materia=args.materia)}")
+    return 0
+
+
+
+def _importacao_ia(argv: list[str]) -> int:
+    """Leitura com IA dos documentos reais (spec §6.2), com a chave do Gemini deste PC. Cada documento custa uns centavos."""
+    from estudos.agente.modelo import GeminiLeitor
+    from estudos.agente.segredos import ler_chave
+    from estudos.avaliacao.importacao_ia import DOCUMENTOS, avaliar as avaliar_ia, tabela as tabela_ia
+    parser = argparse.ArgumentParser(prog="estudos.avaliacao importacao-ia",
+                                     description="Lê os documentos de planejamento com a IA e compara com o confirmado.")
+    parser.add_argument("--workspace", type=Path, default=WORKSPACE, help="onde estão as matérias originais (só leitura)")
+    parser.add_argument("--so", default=None, help="só os documentos cujo rótulo contém um destes trechos (vírgula)")
+    parser.add_argument("--detalhe", action="store_true", help="imprime observações, avisos e datas faltantes/extras")
+    parser.add_argument("--gravar", action="store_true", help="grava a tabela em docs/avaliacoes/")
+    args = parser.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
+    settings = carregar_settings(APP_DIR)
+    chave = ler_chave(settings.estado_dir)
+    if not chave:
+        print("sem chave do Gemini (configure no app ou em STUDIA_GEMINI_API_KEY)", file=sys.stderr)
+        return 2
+    trechos = [t.strip() for t in (args.so or "").split(",") if t.strip()]
+    documentos = [d for d in DOCUMENTOS if not trechos or any(t in d.rotulo for t in trechos)]
+    leitor = GeminiLeitor(chave, settings.importacao_ia_modelo, settings.importacao_ia_tempo_limite_s)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        resultados = avaliar_ia(documentos, args.workspace, leitor, Path(temp), app_dir=APP_DIR, chave=chave)
+    tabela = tabela_ia(resultados)
+    total = sum(r.custo_brl for r in resultados)
+    reais = f"{total:.2f}".replace(".", ",")
+    resumo = f"{len(resultados)} documentos · {settings.importacao_ia_modelo} · total R$ {reais}"
+    print(f"{resumo}\n\n{tabela}")
+    if args.detalhe:
+        for r in resultados:
+            if r.detalhe:
+                print(f"\n- {r.documento}: {r.detalhe}")
+    if args.gravar:
+        texto = f"# Avaliação da leitura com IA\n\n{resumo}\n\n{tabela}\n"
+        print(f"gravado em {gravar(texto, WORKSPACE / 'docs' / 'avaliacoes', 'importacao-ia', datetime.date.today())}")
     return 0
 
 

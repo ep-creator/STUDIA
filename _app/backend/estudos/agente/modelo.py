@@ -153,3 +153,74 @@ class ModeloFalso:
             if isinstance(evento, ErroModelo):
                 raise evento
             yield evento
+
+
+# ---- leitura em modo JSON (importação com IA): uma chamada, uma resposta inteira -----------------------------------
+
+_URL_JSON = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+
+
+class LeitorIA(Protocol):
+    nome: str
+
+    def ler_json(self, sistema: str, partes: list[dict], esquema: dict) -> tuple[dict, Uso]: ...
+
+
+class GeminiLeitor:
+    """Pede ao Gemini uma resposta JSON no formato de `esquema` (subconjunto OpenAPI 3.0 do Gemini)."""
+
+    def __init__(self, chave: str, modelo: str, tempo_limite_s: int, transporte: httpx.BaseTransport | None = None) -> None:
+        self.nome = modelo
+        self._chave = chave
+        self._tempo = tempo_limite_s
+        self._transporte = transporte
+
+    def ler_json(self, sistema: str, partes: list[dict], esquema: dict) -> tuple[dict, Uso]:
+        corpo = {
+            "systemInstruction": {"parts": [{"text": sistema}]},
+            "contents": [{"role": "user", "parts": partes}],
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": esquema},
+        }
+        try:
+            with httpx.Client(transport=self._transporte, timeout=self._tempo) as cliente:
+                resposta = cliente.post(_URL_JSON.format(modelo=self.nome), json=corpo, headers={"x-goog-api-key": self._chave})
+        except httpx.TimeoutException as e:
+            raise ErroModelo("tempo_esgotado", str(e)) from None
+        except httpx.TransportError as e:
+            raise ErroModelo("indisponivel", str(e)) from None
+        if resposta.status_code >= 400:
+            raise ErroModelo(_motivo_http(resposta.status_code, resposta.text), resposta.text[:300])
+        try:
+            dados = resposta.json()
+            u = dados.get("usageMetadata", {})
+            uso = Uso(u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0))
+        except ValueError as e:
+            raise ErroModelo("resposta_invalida", str(e)[:200]) from None
+        try:
+            [candidato] = dados["candidates"][:1]
+            if candidato.get("finishReason") == "MAX_TOKENS":
+                raise ValueError("a resposta foi cortada (MAX_TOKENS)")
+            texto = "".join(p["text"] for p in candidato["content"]["parts"] if "text" in p and not p.get("thought"))
+            saida = json.loads(texto)
+            if not isinstance(saida, dict):
+                raise ValueError("a resposta não é um objeto JSON")
+        except (ValueError, KeyError, TypeError) as e:
+            raise ErroModelo("resposta_invalida", str(e)[:200], uso) from None
+        return saida, uso
+
+
+class LeitorFalso:
+    """Respostas roteirizadas para os testes: cada chamada consome a próxima (dict devolvido, ErroModelo levantado)."""
+
+    def __init__(self, respostas: list, uso: Uso = Uso(1000, 500), nome: str = "gemini-4-neon") -> None:
+        self.nome = nome
+        self._respostas = list(respostas)
+        self._uso = uso
+        self.pedidos: list[tuple[str, list[dict], dict]] = []
+
+    def ler_json(self, sistema: str, partes: list[dict], esquema: dict) -> tuple[dict, Uso]:
+        self.pedidos.append((sistema, partes, esquema))
+        resposta = self._respostas.pop(0)
+        if isinstance(resposta, Exception):
+            raise resposta
+        return resposta, self._uso

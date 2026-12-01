@@ -18,7 +18,9 @@ _MAPA_TOML = {
     "servidor": {"host": "host", "porta": "porta", "acesso_remoto": "acesso_remoto", "hosts_permitidos": "hosts_permitidos",
                  "proxies_confiaveis": "proxies_confiaveis"},
     "importacao": {"limiar_confianca": "limiar_confianca", "limiar_vinculo": "limiar_vinculo",
-                   "limite_upload_mb": "limite_upload_mb"},
+                   "limite_upload_mb": "limite_upload_mb", "ia_modelo": "importacao_ia_modelo",
+                   "ia_tempo_limite_s": "importacao_ia_tempo_limite_s", "ia_max_paginas": "importacao_ia_max_paginas",
+                   "ia_max_mb": "importacao_ia_max_mb"},
     "historico": {"max_grupos": "historico_max_grupos"},
     "inteligencia": {"embeddings": "embeddings", "modelo": "modelo", "busca": "busca",
                      "vinculos_com_embeddings": "vinculos_com_embeddings", "peso_sentido_vinculo": "peso_sentido_vinculo"},
@@ -58,6 +60,12 @@ class Settings:
     limiar_vinculo: float = 0.35
     historico_max_grupos: int = 500
     limite_upload_mb: int = 95          # a Cloudflare grátis recusa requisições acima de 100 MB
+    # Leitura de documentos de planejamento com o Gemini ("Ler com IA"): mesmo modelo forte do tutor (poucas
+    # chamadas por semestre); o tamanho fica abaixo dos 20 MB do pedido inline depois do base64 (4/3)
+    importacao_ia_modelo: str = "gemini-4-neon"
+    importacao_ia_tempo_limite_s: int = 170   # em segundo plano: sem o limite de 100 s da Cloudflare
+    importacao_ia_max_paginas: int = 20
+    importacao_ia_max_mb: int = 12
     # Inteligência (peça B da Fase 6): tudo desligado até a avaliação mandar ligar
     embeddings: bool = False
     modelo: str = "intfloat/multilingual-e5-small"
@@ -129,4 +137,9 @@ def carregar_settings(app_dir: Path, workspace: Path | None = None, estado_dir: 
     for campo in _LISTAS:
         if campo in valores:
             valores[campo] = tuple(str(h).strip().lower() for h in valores[campo] if str(h).strip())
-    return Settings(workspace=workspace, app_dir=app_dir, estado_dir=estado_dir, **valores)
+    settings = Settings(workspace=workspace, app_dir=app_dir, estado_dir=estado_dir, **valores)
+    if settings.importacao_ia_modelo not in settings.agente_precos:
+        # Sem preço em [agente.precos], custo_brl usaria o preço do modelo do tutor sem avisar: melhor recusar
+        raise ValueError(f"O modelo de leitura '{settings.importacao_ia_modelo}' não tem preço em [agente.precos] do "
+                         "config.toml")
+    return settings

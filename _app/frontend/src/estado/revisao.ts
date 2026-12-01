@@ -4,11 +4,15 @@
 export class EdicaoProposta<T extends object> {
   private local: T
   private fila: Promise<unknown> = Promise.resolve()
+  private pendentes = 0
 
+  /** `aoTerminar` recebe a resposta do último envio quando não sobra nenhum na fila: é a hora segura de trocar a
+   *  proposta local pela do motor (que recalcula o que depende do banco) sem perder uma edição ainda não enviada. */
   constructor(
     inicial: T,
     private readonly enviar: (proposta: T) => Promise<unknown>,
     private readonly aoFalhar: (e: unknown) => void = () => {},
+    private readonly aoTerminar: (resposta: unknown) => void = () => {},
   ) {
     this.local = structuredClone(inicial)
   }
@@ -26,10 +30,13 @@ export class EdicaoProposta<T extends object> {
     const copia = structuredClone(this.local)
     mudar(copia)
     this.local = copia
+    this.pendentes++
     const envio = this.fila.then(async () => {
       try {
-        await this.enviar(structuredClone(this.local))
+        const resposta = await this.enviar(structuredClone(this.local))
+        if (--this.pendentes === 0) this.aoTerminar(resposta)
       } catch (e) {
+        this.pendentes--
         this.aoFalhar(e)
       }
     })
