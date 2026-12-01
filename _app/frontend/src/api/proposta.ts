@@ -7,7 +7,7 @@ export type Classificacao = { tipo: string; confianca: number; sinais: Record<st
 type Vinculavel = { confianca: number; aceito: boolean; revisar: boolean; manual?: boolean }
 
 export type SecaoProposta = Vinculavel & { secao_id: number; codigo: string; livro: string }
-export type TopicoProposto = { titulo: string; existente_id: number | null; secoes: SecaoProposta[]; filhos: TopicoProposto[] }
+export type TopicoProposto = { titulo: string; existente_id: number | null; secoes: SecaoProposta[]; filhos: TopicoProposto[]; revisar?: boolean }
 export type PropostaPrograma = {
   classificacao: Classificacao
   unidades: { numero: number; titulo: string; existente_id: number | null; topicos: TopicoProposto[] }[]

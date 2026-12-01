@@ -10,14 +10,23 @@
     for (const k of caminho.slice(2)) t = t.filhos[k]
     return t
   }
+
+  // Lista que contém o tópico do caminho (para remover): a da unidade ou a dos filhos do pai
+  function irmaos(p: PropostaPrograma, caminho: number[]): TopicoProposto[] {
+    return caminho.length === 2 ? p.unidades[caminho[0]].topicos : noTopico(p, caminho.slice(0, -1)).filhos
+  }
 </script>
 
 {#snippet arvore(topicos: TopicoProposto[], caminho: number[])}
   <ul>
-    {#each topicos as t, k (t.titulo + k)}
-      <li>
-        <span class="titulo">{t.titulo}</span>
+    {#each topicos as t, k (k)}
+      <li class:duvida={t.revisar}>
+        <!-- renomear recalcula no motor as seções ligadas ao tópico -->
+        <input class="titulo" value={t.titulo} aria-label="Título do tópico"
+          onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) alterar((p) => Object.assign(noTopico(p, [...caminho, k]), { titulo: v, revisar: false })) }} />
         {#if t.existente_id}<span class="suave">(já existe)</span>{/if}
+        {#if t.revisar}<span class="conferir">conferir</span>{/if}
+        <button class="acao-texto" aria-label={`Remover ${t.titulo}`} onclick={() => alterar((p) => { irmaos(p, [...caminho, k]).splice(k, 1) })}>remover</button>
         {#each t.secoes as s, j (s.secao_id)}
           <label class="secao">
             <input
@@ -37,7 +46,11 @@
 
 {#each proposta.unidades as u, i (u.numero)}
   <section>
-    <h3>{u.titulo || `${u.numero}ª unidade`} {#if u.existente_id}<span class="suave">· já existe, os tópicos novos entram nela</span>{/if}</h3>
+    <h3>
+      <input class="unidade" value={u.titulo} placeholder={`${u.numero}ª unidade`} aria-label={`Título da ${u.numero}ª unidade`}
+        onchange={(e) => alterar((p) => { p.unidades[i].titulo = e.currentTarget.value.trim() })} />
+      {#if u.existente_id}<span class="suave">· já existe, os tópicos novos entram nela</span>{/if}
+    </h3>
     {@render arvore(u.topicos, [i])}
   </section>
 {/each}
@@ -50,6 +63,10 @@
   h3 { margin: 0 0 0.3rem; font-family: var(--fonte-titulo); font-weight: 500; }
   ul { list-style: none; margin: 0; padding-left: 1rem; }
   li { padding: 0.15rem 0; }
-  .titulo { margin-right: 0.4rem; }
+  li.duvida > .titulo { background: color-mix(in srgb, var(--dub) 30%, transparent); }
+  .titulo { margin-right: 0.4rem; min-width: 14rem; border: 0; border-bottom: 1px solid transparent; background: transparent; font: inherit; color: inherit; }
+  .titulo:hover, .titulo:focus { border-bottom-color: var(--borda); }
+  .unidade { border: 0; background: transparent; font: inherit; color: inherit; min-width: 14rem; }
+  .conferir { color: var(--dub-texto); font-size: 0.85rem; margin-right: 0.4rem; }
   .secao { display: inline-flex; gap: 0.25rem; align-items: center; margin-left: 0.5rem; font-size: 0.85rem; }
 </style>

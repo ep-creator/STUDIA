@@ -146,9 +146,9 @@
       {:else if imp.tipo === 'livro'}
         <PropostaLivroView proposta={imp.proposta as PropostaLivro} alterar={alterar<PropostaLivro>} />
       {:else if imp.tipo === 'calendario'}
-        <PropostaCalendarioView proposta={imp.proposta as PropostaCalendario} />
+        <PropostaCalendarioView proposta={imp.proposta as PropostaCalendario} alterar={alterar<PropostaCalendario>} {unidades} />
       {:else if imp.tipo === 'turma'}
-        <PropostaTurmaView proposta={imp.proposta as PropostaTurma} />
+        <PropostaTurmaView proposta={imp.proposta as PropostaTurma} alterar={alterar<PropostaTurma>} />
       {:else}
         <p class="suave">{(imp.proposta as PropostaOutro).observacao}</p>
       {/if}
