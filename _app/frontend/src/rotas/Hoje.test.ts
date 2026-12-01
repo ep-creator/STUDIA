@@ -181,3 +181,25 @@ test('trocar de unidade não deixa a tela da anterior à vista, e a resposta nã
   expect(screen.queryByRole('region', { name: /Sessão de hoje/ })).toBeNull()   // some até a da 1ª chegar
 })
 
+test('para revisar com provas antigas: suporta mesma prova em várias unidades e sem unidade, abrindo ?aba=provas', async () => {
+  resposta = dados({
+    revisar: [
+      { lista_id: 50, lista_codigo: 'Final 26.1', lista_titulo: 'Final 26.1', unidade: 3, eh_prova: true, questoes: [{ id: 801, rotulo: '2', estado: 'err', enunciado: '' }] },
+      { lista_id: 50, lista_codigo: 'Final 26.1', lista_titulo: 'Final 26.1', unidade: 1, eh_prova: true, questoes: [{ id: 800, rotulo: '1', estado: 'dub', enunciado: '' }] },
+      { lista_id: 51, lista_codigo: 'EE1 23.1', lista_titulo: 'EE1 23.1', unidade: null, eh_prova: true, questoes: [{ id: 802, rotulo: '4', estado: 'err', enunciado: '' }] },
+    ],
+  })
+  render(Hoje, { painel: p3 })
+  const revisar = await screen.findByRole('region', { name: 'Para revisar' })
+  // unidade 3 e unidade null (sem tópico) aparecem logo no bloco visível
+  expect(revisar).toHaveTextContent('Final 26.1')
+  expect(revisar).toHaveTextContent('EE1 23.1')
+  expect(revisar).toHaveTextContent('prova')
+  await userEvent.click(within(revisar).getByRole('button', { name: 'EE1 23.1 #4, errei' }))
+  expect(location.hash).toBe('#/m/ab/u/3/listas/802?aba=provas')
+
+  await userEvent.click(within(revisar).getByRole('button', { name: 'De outras unidades (1)' }))
+  await userEvent.click(within(revisar).getByRole('button', { name: 'Final 26.1 #1, dúvida' }))
+  expect(location.hash).toBe('#/m/ab/u/1/listas/800?aba=provas')
+})
+

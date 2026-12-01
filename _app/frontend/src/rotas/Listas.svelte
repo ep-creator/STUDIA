@@ -12,7 +12,9 @@
   import { digitando } from '../estado/ajuda.svelte'
   import { montarHash } from './rota'
 
-  let { painel, questao = null, sessao = null }: { painel: Painel; questao?: number | null; sessao?: number | null } = $props()
+  let { painel, questao = null, sessao = null, aba = null }: {
+    painel: Painel; questao?: number | null; sessao?: number | null; aba?: 'listas' | 'provas' | null
+  } = $props()
 
   // Hoje (ou a busca) pode ter pedido uma questão específica; se for de outra unidade, ela chega quando o painel dela
   // carregar, então o pedido só é consumido quando a questão aparece aqui

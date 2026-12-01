@@ -231,3 +231,17 @@ test('o resumo da seção fica numa aba da questão, lido só ao abrir', async (
   expect(await screen.findByText(/Domínio e imagem de/)).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: '14.1 Funções' })).toBeNull()    // o título do resumo não se repete na aba
 })
+
+test('em prova antiga, se o recorte falhar, exibe a imagem PNG da página inteira da prova', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/fontes')) return new Response(JSON.stringify([{ id: 12, tipo: 'prova', titulo: 'EE1 26.1', caminho: 'fontes/provas/EE1_26.1.pdf', paginas: 2 }]), { status: 200, headers: { 'content-type': 'application/json' } })
+    throw new Error(`rota não simulada: ${url}`)
+  }))
+  const prova = lista(99, 'EE1 26.1', [], { tipo: 'prova', semestre: '2026.1', unidade_id: null, fonte_id: 12, titulo: 'EE1 26.1' })
+  const qp = { ...questao(301, '1', { pagina_pdf: 2, enunciado_md: 'Texto da prova.' }) }
+  render(DetalheQuestao, { uid: 'u1', lista: prova, questao: qp, marca: null, secao: null, ehProva: true, onmarcar: vi.fn() })
+  const recorte = screen.getByAltText(/Questão 1/)
+  await fireEvent.error(recorte)
+  const folha = screen.getByAltText(/Página 2 da prova EE1 26\.1/)
+  expect(folha.getAttribute('src')).toBe('/api/materias/u1/fontes/12/pagina/2')
+})

@@ -84,3 +84,16 @@ test('área sem unidade abre a matéria na área pedida', () => {
   expect(analisarRota('#/m/ab/painel')).toEqual({ tela: 'materia', uid: 'ab', unidade: null, area: 'painel' })
   expect(analisarRota('#/m/ab/qualquer')).toEqual({ tela: 'materias' })
 })
+
+test('aba=provas em Praticar vai e volta no endereço sem vazar', () => {
+  const r = analisarRota('#/m/ab/u/2/listas?aba=provas')
+  expect(r).toEqual({ tela: 'materia', uid: 'ab', unidade: 2, area: 'listas', aba: 'provas' })
+  expect(montarHash(r)).toBe('#/m/ab/u/2/listas?aba=provas')
+
+  const rQ = analisarRota('#/m/ab/u/2/listas/46?aba=provas')
+  expect(rQ).toEqual({ tela: 'materia', uid: 'ab', unidade: 2, area: 'listas', questao: 46, aba: 'provas' })
+  expect(montarHash(rQ)).toBe('#/m/ab/u/2/listas/46?aba=provas')
+
+  expect(analisarRota('#/m/ab/u/2/topicos?aba=provas')).toEqual({ tela: 'materia', uid: 'ab', unidade: 2, area: 'topicos' })
+  expect(montarHash({ tela: 'materia', uid: 'ab', unidade: 2, area: 'topicos', aba: 'provas' })).toBe('#/m/ab/u/2/topicos')
+})

@@ -191,7 +191,7 @@
             {#if rota.area === 'painel' || !painel.unidade}
               <Hoje {painel} />
             {:else if rota.area === 'listas'}
-              <Listas {painel} questao={rota.questao ?? null} sessao={rota.sessao ?? null} />
+              <Listas {painel} questao={rota.questao ?? null} sessao={rota.sessao ?? null} aba={rota.aba ?? null} />
             {:else if rota.area === 'topicos'}
               <Topicos {painel} topico={rota.topico ?? null} />
             {:else if rota.area === 'cronograma'}

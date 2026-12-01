@@ -38,8 +38,9 @@
     `${lista} #${rotulo}${estado ? `, ${NOME_MARCA[estado]}` : ''}${resolvida ? ', resolvida' : ''}`
 
   // uma questão da sessão abre Praticar dentro da sessão (a faixa com as questões dela, próxima e N por ela)
-  function abrirQuestao(id: number, unidade: number, sessaoId: number | null = null) {
-    location.hash = montarHash({ tela: 'materia', uid, unidade, area: 'listas', questao: id, sessao: sessaoId })
+  function abrirQuestao(id: number, unidade: number | null, sessaoId: number | null = null, aba: 'listas' | 'provas' | null = null) {
+    const u = unidade ?? dados?.unidade ?? painel.unidade_atual ?? 1
+    location.hash = montarHash({ tela: 'materia', uid, unidade: u, area: 'listas', questao: id, sessao: sessaoId, ...(aba === 'provas' ? { aba: 'provas' } : {}) })
   }
   function abrirSecao(s: SecaoVinculada, unidade: number) {
     pedido.fonte = { id: s.fonte_id, pagina: s.pagina_pdf_ini }
@@ -63,7 +64,9 @@
     return grupos
   })
   const primeira = $derived(sessao?.questoes.find((q) => !q.trabalhada) ?? null)
-  const primeiraRevisar = $derived(dados?.revisar[0] ? { id: dados.revisar[0].questoes[0].id, unidade: dados.revisar[0].unidade } : null)
+  const primeiraRevisar = $derived(dados?.revisar[0]
+    ? { id: dados.revisar[0].questoes[0].id, unidade: dados.revisar[0].unidade, aba: dados.revisar[0].eh_prova ? ('provas' as const) : null }
+    : null)
   // a ação forte segue o estado: na reta final, revisar os erros; senão, a próxima questão da sessão; feita a sessão,
   // revisar os erros (ou nada, se não houver)
   const acao = $derived.by(() => {
@@ -73,7 +76,7 @@
     if (dados?.reta_final && revisar) return revisar
     if (primeira) {
       return { rotulo: sessao && sessao.trabalhadas > 0 ? 'Continuar pelas questões' : 'Começar pelas questões', id: primeira.id,
-        unidade: primeira.unidade, sessao: sessao?.id ?? null }
+        unidade: primeira.unidade, sessao: sessao?.id ?? null, aba: null as 'provas' | null }
     }
     return revisar
   })
@@ -85,9 +88,9 @@
     .filter((t) => t.estado === 'hoje' || t.estado === 'falta praticar')
     .sort((a, b) => Number(b.estado === 'hoje') - Number(a.estado === 'hoje') || (b.ultima_aula ?? '').localeCompare(a.ultima_aula ?? ''))
     .slice(0, 5))
-  // o que revisar: a unidade mostrada; as outras ficam recolhidas (a prova delas pode já ter passado)
-  const revisarDaUnidade = $derived((dados?.revisar ?? []).filter((g) => g.unidade === dados?.unidade))
-  const revisarOutras = $derived((dados?.revisar ?? []).filter((g) => g.unidade !== dados?.unidade))
+  // o que revisar: a unidade mostrada (e provas ainda sem unidade); as outras unidades ficam recolhidas
+  const revisarDaUnidade = $derived((dados?.revisar ?? []).filter((g) => g.unidade === dados?.unidade || g.unidade === null))
+  const revisarOutras = $derived((dados?.revisar ?? []).filter((g) => g.unidade !== null && g.unidade !== dados?.unidade))
   let verOutras = $state(false)
   const totalOutras = $derived(revisarOutras.reduce((t, g) => t + g.questoes.length, 0))
   // dica do ? uma vez só
@@ -210,7 +213,7 @@
             </dl>
 
             {#if acao}
-              <button class="acao-forte comecar" onclick={() => abrirQuestao(acao.id, acao.unidade, acao.sessao)}>{acao.rotulo}</button>
+              <button class="acao-forte comecar" onclick={() => abrirQuestao(acao.id, acao.unidade, acao.sessao, acao.aba)}>{acao.rotulo}</button>
             {/if}
             {#if dados.atrasadas.length}
               <!-- sem culpa e sem fila de códigos: um número e um caminho; o plano mostra sessão por sessão -->
@@ -259,14 +262,15 @@
           <h2 class="rotulo">Para revisar</h2>
           {#if dados.revisar.length}
             {#if revisarDaUnidade.length === 0}<p class="suave">Nada para revisar nesta unidade.</p>{/if}
-            {#each [...revisarDaUnidade, ...(verOutras ? revisarOutras : [])] as g (g.lista_id)}
+            {#each [...revisarDaUnidade, ...(verOutras ? revisarOutras : [])] as g (`${g.lista_id}-${g.unidade ?? 'sem'}`)}
               <div class="linha-revisar">
                 <span class="nome"><span class="codigo-lista">{codigoQuebravel(g.lista_codigo)}</span> {g.lista_titulo}</span>
-                {#if g.unidade !== dados.unidade}<span class="suave unidade">{nomeUnidade(g.unidade)}</span>{/if}
+                {#if g.eh_prova}<span class="suave unidade">prova</span>{/if}
+                {#if g.unidade !== null && g.unidade !== dados.unidade}<span class="suave unidade">{nomeUnidade(g.unidade)}</span>{/if}
                 <span class="numeros">
                   {#each g.questoes as q (q.id)}
                     <button class="numero {q.estado}" aria-label={rotuloQuestao(g.lista_codigo, q.rotulo, q.estado)}
-                      title={q.enunciado || undefined} onclick={() => abrirQuestao(q.id, g.unidade)}>{q.rotulo}</button>
+                      title={q.enunciado || undefined} onclick={() => abrirQuestao(q.id, g.unidade, null, g.eh_prova ? 'provas' : null)}>{q.rotulo}</button>
                   {/each}
                 </span>
               </div>
