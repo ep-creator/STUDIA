@@ -42,6 +42,17 @@ def test_ler_com_ia_ok(api):
     assert corpo["importacao"]["tipo"] == "calendario" and corpo["importacao"]["leitura_ia"]["modelo"] == "gemini-3.8-flash"
 
 
+def test_irmas_com_tipo(api):
+    app, cliente, nova = api
+    _, base, imp = nova("Cálculo 2")
+    prog = {"programa": {"unidades": [{"numero": 1, "titulo": "U1", "topicos": [
+        {"titulo": "Vetores", "certeza": "alta", "subtopicos": []}]}]}}
+    app.state.leitor_ia = LeitorFalso([{**CAL, **prog}])
+    corpo = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "calendario"}).json()
+    [irma] = corpo["irmas"]
+    assert irma["tipo"] == "programa" and cliente.get(f"{base}/{irma['id']}").json()["tipo"] == "programa"
+
+
 def test_motivos_sem_gasto(api, monkeypatch):
     app, cliente, nova = api
     _, base, imp = nova("Cálculo 2")

@@ -140,7 +140,8 @@ def ler_com_ia(importacao_id: int, corpo: LerComIAEntrada, request: Request,
     finally:
         with _trava_leitura:
             _lendo.discard(chave)
-    return {"importacao": _saida(r.importacao, ctx.con) if r.importacao else None, "irmas": r.irmas,
+    irmas = [{"id": i, "tipo": importacoes.obter(ctx.con, i).tipo} for i in r.irmas]
+    return {"importacao": _saida(r.importacao, ctx.con) if r.importacao else None, "irmas": irmas,
             "custo_brl": r.custo_brl, "avisos": r.avisos, "motivo": r.motivo, "total_mes": r.total_mes, "teto": r.teto}
 
 

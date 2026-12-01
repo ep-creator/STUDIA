@@ -10,6 +10,7 @@
   import PropostaProgramaView from '../componentes/PropostaPrograma.svelte'
   import PropostaTurmaView from '../componentes/PropostaTurma.svelte'
   import CabecalhoProposta from '../componentes/CabecalhoProposta.svelte'
+  import LerComIA from '../componentes/LerComIA.svelte'
   import { avisar, erro } from '../estado/avisos.svelte'
   import { desfazer } from '../estado/desfazer'
   import { recarregar } from '../estado/materia.svelte'
@@ -134,6 +135,7 @@
     {#if imp}
       {@const p = imp.proposta as { classificacao: { tipo: string; confianca: number; revisar: boolean } }}
       <div class="cabeca"><CabecalhoProposta tipo={imp.tipo} classificacao={p.classificacao} ontrocar={trocarTipo} /></div>
+      <LerComIA {base} {imp} onlida={(r) => { if (r.importacao) abrir(r.importacao); versao++ }} onabrir={(id) => (selecionada = id)} />
 
       <!-- só o corpo rola: o cabeçalho (com o seletor de tipo) e o rodapé (Confirmar) ficam sempre à vista -->
       <div class="corpo">

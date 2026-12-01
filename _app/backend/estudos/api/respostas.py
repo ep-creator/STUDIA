@@ -448,9 +448,14 @@ __all__ = [
 ]
 
 
+class IrmaLeitura(TypedDict):
+    id: int
+    tipo: str
+
+
 class LeituraIASaida(TypedDict):
     importacao: ImportacaoSaida | None   # None quando nada foi lido (motivo preenchido)
-    irmas: list[int]                     # rascunhos dos outros tipos achados no mesmo arquivo
+    irmas: list[IrmaLeitura]             # rascunhos dos outros tipos achados no mesmo arquivo
     custo_brl: float
     avisos: list[str]
     motivo: str | None                   # sem_chave, teto_atingido ou confirmar: nada foi enviado nem gasto

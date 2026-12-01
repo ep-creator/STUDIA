@@ -763,6 +763,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materias/{materia_uid}/importacoes/{importacao_id}/ler-com-ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ler Com Ia
+         * @description Lê o arquivo com a IA e preenche o rascunho (e irmãos). Síncrona: a chamada tem limite de tempo abaixo do da
+         *     Cloudflare. Sem chave ou acima do teto, responde com `motivo` e não gasta nada.
+         */
+        post: operations["ler_com_ia_api_materias__materia_uid__importacoes__importacao_id__ler_com_ia_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materias/{materia_uid}/importacoes/{importacao_id}/estimativa-ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estimativa Ia */
+        get: operations["estimativa_ia_api_materias__materia_uid__importacoes__importacao_id__estimativa_ia_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materias/{materia_uid}/busca": {
         parameters: {
             query?: never;
@@ -1309,6 +1347,17 @@ export interface components {
             /** Nome */
             nome: string | null;
         };
+        /** EstimativaIA */
+        EstimativaIA: {
+            /** Paginas */
+            paginas: number;
+            /** Custo Estimado Brl */
+            custo_estimado_brl: number;
+            /** Pode */
+            pode: boolean;
+            /** Motivo */
+            motivo: string | null;
+        };
         /** Evento */
         Evento: {
             /** Id */
@@ -1486,6 +1535,7 @@ export interface components {
             confirmada_em: string | null;
             /** Pendencias */
             pendencias: number;
+            leitura_ia: components["schemas"]["LeituraIAResumo"] | null;
         };
         /** Indice */
         Indice: {
@@ -1493,6 +1543,13 @@ export interface components {
             questoes: components["schemas"]["QuestaoIndice"][];
             /** Topicos */
             topicos: components["schemas"]["TopicoIndice"][];
+        };
+        /** IrmaLeitura */
+        IrmaLeitura: {
+            /** Id */
+            id: number;
+            /** Tipo */
+            tipo: string;
         };
         /** ItemMaterial */
         ItemMaterial: {
@@ -1521,6 +1578,45 @@ export interface components {
             trabalhadas: number;
             /** Total */
             total: number;
+        };
+        /** LeituraIAResumo */
+        LeituraIAResumo: {
+            /** Modelo */
+            modelo: string;
+            /** Custo Brl */
+            custo_brl: number;
+            /** Lida Em */
+            lida_em: string;
+            /** Observacoes */
+            observacoes: string;
+            /** Avisos */
+            avisos: string[];
+        };
+        /** LeituraIASaida */
+        LeituraIASaida: {
+            importacao: components["schemas"]["ImportacaoSaida"] | null;
+            /** Irmas */
+            irmas: components["schemas"]["IrmaLeitura"][];
+            /** Custo Brl */
+            custo_brl: number;
+            /** Avisos */
+            avisos: string[];
+            /** Motivo */
+            motivo: string | null;
+            /** Total Mes */
+            total_mes: number | null;
+            /** Teto */
+            teto: number | null;
+        };
+        /** LerComIAEntrada */
+        LerComIAEntrada: {
+            /** Tipo */
+            tipo?: string | null;
+            /**
+             * Confirmado
+             * @default false
+             */
+            confirmado: boolean;
         };
         /** Ligados */
         Ligados: {
@@ -4101,6 +4197,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ler_com_ia_api_materias__materia_uid__importacoes__importacao_id__ler_com_ia_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importacao_id: number;
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LerComIAEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeituraIASaida"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    estimativa_ia_api_materias__materia_uid__importacoes__importacao_id__estimativa_ia_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importacao_id: number;
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimativaIA"];
                 };
             };
             /** @description Validation Error */

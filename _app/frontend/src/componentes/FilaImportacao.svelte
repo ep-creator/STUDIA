@@ -96,6 +96,7 @@
         <li>
           <button class:ativa={imp.id === selecionada} aria-current={imp.id === selecionada ? 'true' : undefined} onclick={() => onselecionar(imp.id)}>
             <span class="nome">{nomes[imp.fonte_id] ?? `Arquivo ${imp.fonte_id}`}</span>
+            <span class="tipo">{NOME_TIPO[imp.tipo] ?? imp.tipo}</span>
             {#if imp.pendencias > 0}
               <span class="estado revisar" title={`${NOME_TIPO[imp.tipo] ?? imp.tipo}: itens para conferir`}>conferir {imp.pendencias}</span>
             {:else}
@@ -123,6 +124,7 @@
   li button.ativa { border-left-color: var(--destaque); font-weight: 600; }
   li button:hover:not(.ativa) { border-left-color: color-mix(in srgb, var(--destaque) 45%, transparent); }
   .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tipo { font-size: 0.78rem; font-weight: 400; color: var(--suave); white-space: nowrap; }
   .estado { font-size: 0.78rem; font-weight: 400; }
   .revisar { color: var(--dub-texto); }
   .pronto { color: var(--ok); }
