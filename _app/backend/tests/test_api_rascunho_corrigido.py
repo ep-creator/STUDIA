@@ -62,6 +62,7 @@ def test_renomear_topico_recalcula_as_secoes(api):
     proposta = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "programa"}).json()["importacao"]["proposta"]
     assert proposta["unidades"][0]["topicos"][0]["secoes"] == []
     proposta["unidades"][0]["topicos"][0]["titulo"] = "Coordenadas polares"
-    cliente.put(f"{base}/{imp}", json=proposta)
+    salvo = cliente.put(f"{base}/{imp}", json=proposta).json()["proposta"]["unidades"][0]["topicos"][0]
+    assert [s["codigo"] for s in salvo["secoes"]] == ["1.1"]          # a resposta do PUT já vem recalculada
     topico = cliente.get(f"{base}/{imp}").json()["proposta"]["unidades"][0]["topicos"][0]
     assert topico["titulo"] == "Coordenadas polares" and [s["codigo"] for s in topico["secoes"]] == ["1.1"]

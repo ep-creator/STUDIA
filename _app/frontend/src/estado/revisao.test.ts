@@ -40,3 +40,12 @@ test('esperar() só termina depois dos envios pendentes', async () => {
   await edicao.esperar()
   expect(feitos).toEqual(['put'])
 })
+
+test('quando a fila esvazia, entrega a resposta do último envio (o motor recalcula o que depende do banco)', async () => {
+  const respostas: string[] = []
+  let n = 0
+  const edicao = new EdicaoProposta({ v: 0 }, async (p) => ({ ...p, n: ++n }), () => {}, (r) => respostas.push(JSON.stringify(r)))
+  void edicao.alterar((p) => { p.v = 1 })
+  await edicao.alterar((p) => { p.v = 2 })
+  expect(respostas).toEqual([JSON.stringify({ v: 2, n: 2 })])
+})

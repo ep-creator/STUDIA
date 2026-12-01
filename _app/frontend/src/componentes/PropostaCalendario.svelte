@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { EventoProposto, PropostaCalendario } from '../api/proposta'
+  import { untrack } from 'svelte'
   import { dataCurta } from '../apresentacao'
 
   let { proposta, alterar, unidades = [] }: {
@@ -12,10 +13,16 @@
     aula: 'Aula', extra: 'Aula extra', feriado: 'Feriado', prova: 'Prova', segunda_chamada: 'Segunda chamada', exame_final: 'Exame final',
   }
 
-  // Unidade com algo a conferir já abre; as outras ficam compactas ("14 aulas ▸")
-  // svelte-ignore state_referenced_locally
-  let abertas = $state(new Set(proposta.unidades
-    .filter((u) => u.prova?.revisar || u.aulas.some((a) => a.revisar)).map((u) => u.numero)))
+  // Unidade com algo a conferir já abre; as outras ficam compactas ("14 aulas ▸"). Uma dúvida que aparece depois
+  // (nova leitura com "Substituir") abre a unidade também; a que a pessoa fechou depois de ver continua fechada.
+  let abertas = $state(new Set<number>())
+  let comDuvida = new Set<number>()
+  $effect.pre(() => {
+    const agora = new Set(proposta.unidades.filter((u) => u.prova?.revisar || u.aulas.some((a) => a.revisar)).map((u) => u.numero))
+    const novas = [...agora].filter((n) => !comDuvida.has(n))
+    comDuvida = agora
+    if (novas.length) abertas = new Set([...untrack(() => abertas), ...novas])
+  })
   const opcoesUnidade = $derived([...new Set([...unidades, ...proposta.unidades.map((u) => u.numero)])].sort((a, b) => a - b))
 
   function abrirFechar(numero: number) {
@@ -72,7 +79,8 @@
     <p>
       prova: <b>{u.prova ? dataCurta(u.prova.data, u.prova.hora_inicio) : 'não encontrada'}</b> ·
       <button class="acao-texto" aria-expanded={abertas.has(u.numero)} onclick={() => abrirFechar(u.numero)}>
-        {u.aulas.length} aulas {abertas.has(u.numero) ? '▾' : '▸'}
+        <!-- calendário só de provas: "0 aulas" não diria que a prova se edita aqui -->
+        {u.aulas.length ? `${u.aulas.length} aulas` : 'editar'} {abertas.has(u.numero) ? '▾' : '▸'}
       </button>
     </p>
     {#if abertas.has(u.numero)}

@@ -83,7 +83,8 @@ def editar(importacao_id: int, proposta: dict, ctx: Contexto = Depends(contexto_
     faltando = [c for c in _ESTRUTURA.get(imp.tipo, ()) if c not in proposta]
     if faltando:
         raise DadoInvalido(f"Proposta de '{imp.tipo}' sem: {', '.join(faltando)}")
-    return _saida(pipeline.editar(ctx.con, importacao_id, proposta), ctx.con)
+    # já devolve recalculado (ex.: renomear um tópico muda as seções ligadas), para a tela não esperar reabrir
+    return _saida(pipeline.para_leitura(ctx.con, pipeline.editar(ctx.con, importacao_id, proposta), ctx.settings), ctx.con)
 
 
 @router.post("/{importacao_id}/tipo")

@@ -88,3 +88,22 @@ test('prova e eventos gerais com dúvida mostram conferir', () => {
   expect(screen.getAllByText('conferir')).toHaveLength(2)
   expect(screen.getByRole('heading', { name: 'Gerais' })).toBeInTheDocument()
 })
+
+test('unidade só com prova (calendário de provas): o botão diz "editar", não "0 aulas", e abre a prova', async () => {
+  const p = proposta()
+  p.unidades = [{ numero: 1, aulas: [], prova: evento('2026-09-11', { tipo: 'prova' }) }]
+  render(PropostaCalendario, { proposta: p, alterar: vi.fn() })
+  expect(screen.queryByRole('button', { name: /0 aulas/ })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /editar/ }))
+  expect(screen.getByLabelText('data')).toHaveValue('2026-09-11')
+})
+
+test('nova leitura que traz dúvida numa unidade fechada abre essa unidade', async () => {
+  const p = proposta()
+  const { rerender } = render(PropostaCalendario, { proposta: p, alterar: vi.fn() })
+  expect(screen.queryAllByLabelText('data')).toHaveLength(0)
+  const nova = proposta()
+  nova.unidades[0].aulas[1].revisar = true
+  await rerender({ proposta: nova })
+  expect(screen.getAllByLabelText('data')).toHaveLength(4)
+})

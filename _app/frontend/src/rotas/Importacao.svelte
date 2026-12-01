@@ -42,9 +42,13 @@
       const salvo = await requisitar<ImportacaoSaida>('PUT', `${base}/${id}`, proposta)
       if (imp?.id === id) imp = { ...salvo, proposta: edicao!.proposta }   // mantém o que já foi editado depois
       versao++
+      return salvo
     }, (e) => {
       erro(e)
       requisitar<ImportacaoSaida>('GET', `${base}/${id}`).then((atual) => { if (selecionada === id) abrir(atual) }, erro)
+    }, (salvo) => {
+      // fila vazia: a proposta do motor já vem recalculada (ex.: seções de um tópico renomeado)
+      if (imp?.id === id) abrir(salvo as ImportacaoSaida)
     })
   }
 
