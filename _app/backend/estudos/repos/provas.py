@@ -144,7 +144,9 @@ def definir_topicos_manual(op: Operacao, questao_id: int, topico_ids: list[int],
             "questao_id": questao_id, "topico_id": tid, "confianca": 1.0, "origem": "manual",
         })
     campos: dict = {"fora_ementa": 1 if (fora_ementa and not unicos) else 0}
-    if q["topicos_classificados_em"] is None:
+    if not unicos and not fora_ementa:
+        campos["topicos_classificados_em"] = None
+    elif q["topicos_classificados_em"] is None:
         campos["topicos_classificados_em"] = datetime.datetime.now().isoformat(timespec="seconds")
     _base.atualizar(op, "questao", {"id": questao_id}, campos)
     return obter_questao(op.con, questao_id)

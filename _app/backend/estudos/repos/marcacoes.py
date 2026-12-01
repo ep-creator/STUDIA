@@ -27,7 +27,7 @@ def estados(con: sqlite3.Connection, unidade_id: int) -> dict[int, str]:
         l["questao_id"]: l["estado"]
         for l in con.execute(
             "SELECT m.questao_id, m.estado FROM marcacao m JOIN questao q ON q.id = m.questao_id"
-            " JOIN lista l ON l.id = q.lista_id WHERE l.unidade_id = ?",
+            " JOIN lista l ON l.id = q.lista_id WHERE l.unidade_id = ? OR l.tipo = 'prova'",
             (unidade_id,),
         )
     }

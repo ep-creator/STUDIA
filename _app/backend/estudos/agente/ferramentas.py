@@ -122,13 +122,28 @@ def _gravado(tipo: str, ident: int, titulo: str, op: Operacao) -> dict:
 
 def _salvar_resolucao(ambiente: Ambiente, args: dict) -> dict:
     questao_id = _alvo(ambiente, "questao")
-    q = ambiente.con.execute("SELECT q.rotulo, l.codigo, l.unidade_id, l.id AS lid FROM questao q JOIN lista l "
+    q = ambiente.con.execute("SELECT q.rotulo, l.codigo, l.unidade_id, l.tipo, l.id AS lid FROM questao q JOIN lista l "
                              "ON l.id = q.lista_id WHERE q.id = ?", (questao_id,)).fetchone()
-    secao = ambiente.con.execute("SELECT secao_id FROM lista_secao WHERE lista_id = ? LIMIT 1", (q["lid"],)).fetchone()
+    unidade_id = q["unidade_id"]
+    if q["tipo"] == "prova" or unidade_id is None:
+        if unidade_id is None:
+            linha_u = ambiente.con.execute(
+                "SELECT t.unidade_id FROM questao_topico qt JOIN topico t ON t.id = qt.topico_id "
+                "JOIN unidade u ON u.id = t.unidade_id WHERE qt.questao_id = ? ORDER BY u.numero, t.id LIMIT 1",
+                (questao_id,),
+            ).fetchone()
+            unidade_id = linha_u["unidade_id"] if linha_u else None
+        secao = ambiente.con.execute(
+            "SELECT ts.secao_id FROM questao_topico qt JOIN topico_secao ts ON ts.topico_id = qt.topico_id "
+            "WHERE qt.questao_id = ? ORDER BY ts.confirmado DESC, ts.confianca DESC, ts.secao_id LIMIT 1",
+            (questao_id,),
+        ).fetchone()
+    else:
+        secao = ambiente.con.execute("SELECT secao_id FROM lista_secao WHERE lista_id = ? LIMIT 1", (q["lid"],)).fetchone()
     titulo = f"Resolução {q['codigo']}-{q['rotulo']}"
     with ambiente.acao(f"Agente: {titulo.lower()}") as op:
         did = documentos.salvar(op, "resolucao", _slug(f"{q['codigo']}-{q['rotulo']}"), titulo, str(args.get("texto", "")),
-                                unidade_id=q["unidade_id"], secao_id=secao["secao_id"] if secao else None,
+                                unidade_id=unidade_id, secao_id=secao["secao_id"] if secao else None,
                                 questao_id=questao_id, origem="agente")
     return _gravado("documento", did, titulo, op)
 

@@ -180,7 +180,8 @@ class GrupoRevisar(TypedDict):
     lista_id: int
     lista_codigo: str
     lista_titulo: str
-    unidade: int
+    unidade: int | None
+    eh_prova: bool
     questoes: list[QuestaoRevisar]
 
 
@@ -277,7 +278,7 @@ class Indice(TypedDict):
 
 
 class Marcado(TypedDict):
-    placar: Placar
+    placar: Placar | None
 
 
 class FonteResumo(TypedDict):
