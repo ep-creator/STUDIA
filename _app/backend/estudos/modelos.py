@@ -8,8 +8,10 @@ ORIGENS = ("importado", "manual", "agente", "migrado")
 TIPOS_EVENTO = ("aula", "prova", "segunda_chamada", "exame_final", "extra", "feriado")
 STATUS_TOPICO = ("pendente", "proxima", "visto")
 LIBERACOES = ("auto", "aberta", "travada")
+TIPOS_LISTA = ("lista", "prova")
 ESTADOS_MARCACAO = ("ok", "err", "dub")
 LINHAS = (1, 2)
+ORIGENS_QUESTAO_TOPICO = ("agente", "manual")
 TIPOS_DOCUMENTO = ("resumo", "resolucao", "plano", "anotacao", "contexto")
 TIPOS_FONTE = ("programa", "calendario", "turma", "livro", "lista", "slides", "prova", "anotacao", "outro")
 PAPEIS_LIVRO = ("principal", "complementar")
@@ -71,12 +73,14 @@ class Lista:
     id: int
     codigo: str
     titulo: str
-    unidade_id: int
+    unidade_id: int | None
     fonte_id: int | None
     liberacao: str
     ordem: int
     origem: str
     aberta: bool
+    tipo: str = "lista"
+    semestre: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,8 @@ class Questao:
     expressao: str | None
     pagina_pdf: int | None
     figura: str | None
+    fora_ementa: bool = False
+    topicos_classificados_em: str | None = None
 
 
 @dataclass(frozen=True)
