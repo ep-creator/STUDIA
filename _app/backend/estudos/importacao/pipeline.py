@@ -690,7 +690,16 @@ def _aplicar_lista(op: Operacao, proposta: dict, fonte_id: int, resumo: dict) ->
     modo = proposta.get("modo", "mesclar")
     if modo not in ("mesclar", "substituir"):
         raise DadoInvalido(f"Modo de importação de lista inválido: {modo}")
+    codigos = [str(item.get("codigo") or "").strip() for item in proposta.get("listas", [])]
+    if repetido := next((c for c in codigos if c and codigos.count(c) > 1), None):
+        raise DadoInvalido(f"Duas listas com o código {repetido}: troque um deles antes de confirmar.")
     for item in proposta.get("listas", []):
+        # código e título podem ter sido corrigidos na revisão: vazios, a lista ficaria sem nome
+        item["codigo"], item["titulo"] = str(item.get("codigo") or "").strip(), str(item.get("titulo") or "").strip()
+        if not item["codigo"]:
+            raise DadoInvalido("Dê um código à lista antes de confirmar (por exemplo, L3).")
+        if not item["titulo"]:
+            raise DadoInvalido(f"Dê um título à lista {item['codigo']} antes de confirmar.")
         numero = (item.get("unidade") or {}).get("numero")
         if numero is None:
             raise DadoInvalido(f"Defina a unidade da lista {item['codigo']} antes de confirmar.")

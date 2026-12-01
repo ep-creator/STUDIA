@@ -27,9 +27,18 @@
   </div>
 {/if}
 
-{#each proposta.listas as item, i (item.codigo)}
+{#each proposta.listas as item, i (i)}
   <section class="item">
-    <h3>{item.titulo} <span class="suave">· {item.codigo} · {item.questoes.length} questões</span></h3>
+    <!-- código e título vêm do arquivo e podem sair errados (nome do arquivo, primeira linha): corrigem aqui -->
+    <h3>
+      <input class="titulo" value={item.titulo} aria-label={`Título da lista ${i + 1}`}
+        onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) alterar((p) => { p.listas[i].titulo = v }); else e.currentTarget.value = item.titulo }} />
+      <span class="suave detalhe">
+        <input class="codigo" value={item.codigo} aria-label={`Código da lista ${i + 1}`} size={Math.max(3, Math.min(item.codigo.length, 12))}
+          onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) alterar((p) => { p.listas[i].codigo = v }); else e.currentTarget.value = item.codigo }} />
+        · {item.questoes.length} questões
+      </span>
+    </h3>
     {#if item.existente}
       <p class="suave">Já existe: {item.existente.novas.length} novas, {item.existente.mantidas.length} mantidas, {item.existente.ausentes.length} ausentes neste arquivo.</p>
     {/if}
@@ -65,7 +74,17 @@
   .modo { display: grid; gap: 0.25rem; max-width: 30rem; margin-bottom: 0.75rem; }
   .campo-unidade { display: flex; align-items: center; gap: 0.5rem; min-width: 12rem; }
   .item { border-top: 1px solid color-mix(in srgb, var(--borda) 30%, transparent); padding: 0.75rem 0; }
-  h3 { margin: 0 0 0.4rem; font-family: var(--fonte-titulo); font-weight: 500; }
+  h3 { margin: 0 0 0.4rem; font-family: var(--fonte-titulo); font-weight: 500; display: flex; align-items: baseline; gap: 0.2rem 0.6rem; flex-wrap: wrap; }
+  /* campos que parecem texto: o fio só aparece no hover e no foco, como nos tópicos do programa */
+  input { min-width: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; font: inherit; color: inherit; padding: 0; }
+  input:hover, input:focus { border-bottom-color: var(--borda); }
+  /* do tamanho do texto, para o código ficar ao lado dele (sem field-sizing, ocupa a linha) */
+  .titulo { flex: 1 1 16rem; }
+  @supports (field-sizing: content) {
+    .titulo, .codigo { field-sizing: content; flex: 0 1 auto; min-width: 3ch; max-width: 100%; }
+  }
+  .detalhe { font-family: var(--fonte-texto); font-size: 0.85rem; font-weight: 400; white-space: nowrap; }
+  .codigo { font-variant-numeric: tabular-nums; max-width: 12rem; }
   .linha { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
   .topicos { display: grid; gap: 0.2rem; margin-top: 0.5rem; }
   .vinculo { display: flex; gap: 0.4rem; align-items: center; }
