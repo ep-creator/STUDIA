@@ -107,3 +107,13 @@ test('setas ← → andam entre as questões da sessão', async () => {
   await userEvent.keyboard('{ArrowLeft}')
   expect(screen.getByRole('heading', { level: 2, name: '15.5 #18' })).toBeInTheDocument()
 })
+
+test('aba Provas antigas aparece mesmo sem listas e não redireciona para a sessão do dia', async () => {
+  const hoje = new Date()
+  const iso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`
+  location.hash = '#/m/ab/u/1/listas?aba=provas'
+  render(Listas, { painel: painel({ listas: [], sessoes: [sessao(7, 'S7', iso, [2])] }), aba: 'provas' })
+  expect(screen.getByRole('link', { name: 'Provas antigas' })).toHaveAttribute('href', '#/m/ab/u/1/listas?aba=provas')
+  expect(location.hash).toBe('#/m/ab/u/1/listas?aba=provas')
+  expect(await screen.findByText('Nenhuma prova antiga importada ainda.')).toBeInTheDocument()
+})
