@@ -448,8 +448,34 @@ def rascunho_vazio(tipo: str) -> dict:
     return {"observacao": "Arquivo guardado na Biblioteca."}
 
 
-def _classificacao_manual(tipo: str) -> dict:
+def classificacao_manual(tipo: str) -> dict:
     return {"tipo": tipo, "confianca": 1.0, "sinais": {}, "revisar": False}
+
+
+_classificacao_manual = classificacao_manual
+_TIPOS_DA_LEITURA = ("programa", "calendario", "turma")
+
+
+def parte_da_leitura(con, imp: Importacao, tipo: str) -> dict | None:
+    """O rascunho de `tipo` guardado na leitura com IA desta importação, sem chamar o modelo de novo."""
+    if imp.leitura_ia_id is None or tipo not in _TIPOS_DA_LEITURA:
+        return None
+    from estudos.importacao.ia_rascunhos import para_rascunhos
+    from estudos.repos import leituras_ia
+    return para_rascunhos(leituras_ia.obter(con, imp.leitura_ia_id).resultado).get(tipo)
+
+
+def criar_ou_atualizar_irma(con, fonte_id: int, tipo: str, rascunho: dict, leitura_id: int,
+                            ignorar: int | None = None) -> int:
+    """Rascunho irmão (outro tipo do mesmo arquivo): atualiza o pendente desse tipo, ou cria um. Nunca duplica."""
+    existente = next((i for i in importacoes.pendentes_da_fonte(con, fonte_id) if i.tipo == tipo and i.id != ignorar), None)
+    if existente is not None:
+        importacoes.atualizar_proposta(con, existente.id, rascunho, tipo)
+        alvo = existente.id
+    else:
+        alvo = importacoes.criar(con, fonte_id, tipo, rascunho)
+    importacoes.vincular_leitura(con, alvo, leitura_id)
+    return alvo
 
 
 def _receber_sem_pdf(con, raiz: Path, origem: Path, nome_original: str, fonte_id: int | None) -> Importacao:
@@ -508,7 +534,10 @@ def reprocessar(con, raiz: Path, importacao_id: int, tipo: str, settings: Settin
     if imp.estado != "proposta":
         raise Conflito(f"A importação {importacao_id} já está '{imp.estado}'.")
     fonte = _base.obter(con, "fonte", {"id": imp.fonte_id})
-    if Path(fonte["caminho"]).suffix.lower() != ".pdf":   # foto ou texto: as regras não leem; nada de abrir como PDF
+    if imp.leitura_ia_id is not None and tipo in _TIPOS_DA_LEITURA:   # já lido com a IA: a parte guardada, sem nova chamada
+        proposta = derivar(con, tipo, {"classificacao": classificacao_manual(tipo),
+                                       **(parte_da_leitura(con, imp, tipo) or rascunho_vazio(tipo))}, settings, imp.fonte_id)
+    elif Path(fonte["caminho"]).suffix.lower() != ".pdf":   # foto ou texto: as regras não leem; nada de abrir como PDF
         if tipo in _TIPOS_SO_PDF:
             raise DadoInvalido("Livros e listas precisam ser PDF.")
         proposta = derivar(con, tipo, {"classificacao": _classificacao_manual(tipo), **rascunho_vazio(tipo)}, settings,
