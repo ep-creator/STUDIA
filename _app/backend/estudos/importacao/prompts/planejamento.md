@@ -15,9 +15,12 @@ Regras:
   Se algo não aparece, deixe de fora.
 - Se algo for ambíguo (data difícil de ler, aula que pode ser feriado, unidade incerta), mantenha o item e marque
   certeza "baixa".
-- Documento de vários cursos ou de uma área inteira (por exemplo, o calendário de provas da Área II): fique só com as
-  linhas da disciplina "{nome_materia}" (pelo nome ou pelo código) e ignore as outras disciplinas. Se a disciplina não
-  aparece, devolva as partes vazias e diga isso em "observacoes".
+- Documento de vários cursos ou de uma área inteira (por exemplo, o calendário de provas da Área II): "{nome_materia}"
+  pode ser uma sigla, abreviação ou nome informal (por exemplo: "GA" = "Geometria Analítica", "C2" = "Cálculo 2",
+  "SD" = "Sistemas Digitais", "AL" = "Álgebra Linear"). Procure pelo nome completo, sigla ou código correspondente em
+  **todas** as páginas, tabelas e seções do documento (1ª, 2ª, 3ª unidade, segunda chamada, exame final — não pare na
+  primeira tabela). Fique só com as linhas dessa disciplina e ignore as outras. Em "observacoes", diga qual nome/código
+  do documento foi casado; se a disciplina realmente não aparecer, devolva as partes vazias e diga isso em "observacoes".
 - Datas no formato AAAA-MM-DD. Quando o ano não aparece, use {ano_padrao}; se o semestre passa de dezembro para
   janeiro, avance o ano.
 - Horários no formato HH:MM (24 horas).

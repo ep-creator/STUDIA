@@ -16,7 +16,7 @@ def test_config_le_a_secao_agente(tmp_path):
     (app / "config.toml").write_text(
         '[agente]\nmodelo = "gemini-x"\nteto_mensal_brl = 35\ncotacao_dolar = 5.2\nmax_rodadas = 4\ntempo_limite_s = 30\n'
         '[agente.precos]\n"gemini-x" = { entrada = 1.0, saida = 4.0 }\n'
-        '"gemini-3.8-flash" = { entrada = 0.75, saida = 3.75 }\n',   # o modelo da leitura com IA precisa de preço
+        '"gemini-4-neon" = { entrada = 3.00, saida = 15.00 }\n',   # o modelo da leitura com IA precisa de preço
         encoding="utf-8")
     s = carregar_settings(app)
     assert (s.agente_modelo, s.teto_mensal_brl, s.cotacao_dolar, s.max_rodadas, s.tempo_limite_s) == ("gemini-x", 35, 5.2, 4, 30)

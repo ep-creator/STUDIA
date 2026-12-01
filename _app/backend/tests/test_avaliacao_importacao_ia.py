@@ -67,6 +67,7 @@ def test_uma_prova_errada_em_duas_da_50(original, tmp_path):
     doc = Documento(nome, "Cronograma.pdf", "calendario")
     [r] = avaliar([doc], ws, LeitorFalso([_leitura(["2026-09-11", "2026-10-30"])]), tmp_path / "rascunho")
     assert r.provas_pct == 50.0 and r.provas_inventadas == 1 and r.outras_materias == 0
+    assert "faltaram: 2026-10-23" in r.detalhe and "extras: 2026-10-30" in r.detalhe
 
 
 def test_documento_de_varias_materias_conta_as_sobras_como_outras(original, tmp_path):
@@ -98,3 +99,13 @@ def test_feriado_na_unidade_nao_conta_como_aula():
     cal = {"unidades": [{"numero": 1, "prova": None, "aulas": [
         {"tipo": "aula", "data": "2026-09-01"}, {"tipo": "feriado", "data": "2026-09-07"}]}], "eventos": []}
     assert ler_rascunhos([("calendario", cal)]).aulas == {"2026-09-01"}
+
+
+def test_nome_materia_alternativo_no_pedido_e_rotulo(original, tmp_path):
+    ws, nome = original
+    doc = Documento(nome, "Cronograma.pdf", "calendario", nome_materia="ga")
+    assert doc.rotulo == "Cronograma.pdf [ga]"
+    leitor = LeitorFalso([_leitura(["2026-09-11", "2026-10-23"])])
+    [r] = avaliar([doc], ws, leitor, tmp_path / "rascunho")
+    assert r.documento == "Cronograma.pdf [ga]"
+    assert '"ga"' in leitor.pedidos[0][0]

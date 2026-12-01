@@ -158,7 +158,6 @@ class ModeloFalso:
 # ---- leitura em modo JSON (importação com IA): uma chamada, uma resposta inteira -----------------------------------
 
 _URL_JSON = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
-_ORCAMENTO_PENSAMENTO = 1024   # extração não precisa de raciocínio longo: menos tempo e menos tokens de saída
 
 
 class LeitorIA(Protocol):
@@ -180,8 +179,7 @@ class GeminiLeitor:
         corpo = {
             "systemInstruction": {"parts": [{"text": sistema}]},
             "contents": [{"role": "user", "parts": partes}],
-            "generationConfig": {"responseMimeType": "application/json", "responseSchema": esquema, "temperature": 0,
-                                 "thinkingConfig": {"thinkingBudget": _ORCAMENTO_PENSAMENTO}},
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": esquema},
         }
         try:
             with httpx.Client(transport=self._transporte, timeout=self._tempo) as cliente:
@@ -214,7 +212,7 @@ class GeminiLeitor:
 class LeitorFalso:
     """Respostas roteirizadas para os testes: cada chamada consome a próxima (dict devolvido, ErroModelo levantado)."""
 
-    def __init__(self, respostas: list, uso: Uso = Uso(1000, 500), nome: str = "gemini-3.8-flash") -> None:
+    def __init__(self, respostas: list, uso: Uso = Uso(1000, 500), nome: str = "gemini-4-neon") -> None:
         self.nome = nome
         self._respostas = list(respostas)
         self._uso = uso

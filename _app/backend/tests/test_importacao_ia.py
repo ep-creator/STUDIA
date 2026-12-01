@@ -82,9 +82,9 @@ def test_confirmar(amb):
 def test_estimativa_no_teto(amb):
     uid = amb.con.execute("SELECT uid FROM materia").fetchone()[0]
     Gasto(amb.settings.estado_dir, amb.settings.workspace).registrar(uid, "gemini-4-neon", 1, 1, 5.0)
-    s = dataclasses.replace(amb.settings, teto_mensal_brl=5.10)   # Gasto.estimativa() (R$ 5) bloquearia; esta leitura não
+    s = dataclasses.replace(amb.settings, teto_mensal_brl=5.50)   # Gasto.estimativa() (R$ 5) bloquearia; esta leitura não
     leitor = LeitorFalso([TUDO])
-    assert ia.estimar(amb.con, amb.materia.pasta, amb.imp, s).custo_estimado_brl < 0.10
+    assert ia.estimar(amb.con, amb.materia.pasta, amb.imp, s).custo_estimado_brl < 0.50
     assert _ler(amb, leitor, settings=s).motivo is None and len(leitor.pedidos) == 1
 
 
@@ -105,8 +105,8 @@ def test_pedido_pdf(amb):
     leitor = LeitorFalso([TUDO])
     _ler(amb, leitor)
     [(sistema, partes, esquema)] = leitor.pedidos
-    assert partes == [{"inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(amb.pdf.read_bytes()).decode()}},
-                      {"text": "Extraia o planejamento desta disciplina."}]
+    assert partes[0] == {"inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(amb.pdf.read_bytes()).decode()}}
+    assert "Cálculo 2" in partes[1]["text"] and "todas as páginas e tabelas" in partes[1]["text"]
     assert "Cálculo 2" in sistema and "2026" in sistema and "Vetores e retas" in sistema
     assert esquema == ia.ESQUEMA
 
@@ -117,7 +117,9 @@ def test_pedido_texto(amb, tmp_path):
     imp = pipeline.receber_arquivo(amb.con, amb.materia.pasta, txt, "colado.txt", amb.settings, "texto")
     leitor = LeitorFalso([TUDO])
     ia.ler_com_ia(amb.con, amb.materia.pasta, imp.id, amb.settings, leitor)
-    assert leitor.pedidos[0][1] == [{"text": "Prova 1: 30/09"}, {"text": "Extraia o planejamento desta disciplina."}]
+    partes = leitor.pedidos[0][1]
+    assert partes[0] == {"text": "Prova 1: 30/09"}
+    assert "Cálculo 2" in partes[1]["text"] and "todas as páginas e tabelas" in partes[1]["text"]
 
 
 # ---- o resultado ---------------------------------------------------------------------------------------------------
@@ -128,7 +130,7 @@ def test_le_e_preenche(amb):
     esperado = para_rascunhos(validar(CAL, CTX)[0])["calendario"]
     assert imp.tipo == "calendario" and imp.proposta["unidades"] == esperado["unidades"] and imp.leitura_ia_id
     assert amb.con.execute("SELECT count(*) FROM leitura_ia").fetchone()[0] == 1
-    custo = custo_brl(amb.settings, "gemini-3.8-flash", 1000, 500)
+    custo = custo_brl(amb.settings, "gemini-4-neon", 1000, 500)
     assert r.custo_brl == custo and _gasto(amb) == round(custo, 4) and r.irmas == []
 
 
@@ -169,13 +171,29 @@ def test_nada_encontrado(amb):
     assert amb.con.execute("SELECT count(*) FROM leitura_ia").fetchone()[0] == 1
 
 
+def test_aviso_poucas_datas(amb):
+    uma_prova = {"calendario": {"aulas": [], "provas": [{"unidade": 1, "data": "2026-09-11", "hora_inicio": None,
+                                                          "hora_fim": None, "certeza": "alta"}], "outros_eventos": []},
+                 "observacoes": ""}
+    r1 = _ler(amb, LeitorFalso([uma_prova]), tipo="calendario")
+    assert ia.POUCAS_DATAS in r1.avisos
+    varias = {"calendario": {"aulas": [], "provas": [
+        {"unidade": 1, "data": "2026-09-11", "hora_inicio": None, "hora_fim": None, "certeza": "alta"},
+        {"unidade": 2, "data": "2026-10-16", "hora_inicio": None, "hora_fim": None, "certeza": "alta"},
+    ], "outros_eventos": []}, "observacoes": ""}
+    r2 = _ler(amb, LeitorFalso([varias]), tipo="calendario")
+    assert ia.POUCAS_DATAS not in r2.avisos
+    r3 = _ler(amb, LeitorFalso([CAL]), tipo="calendario")
+    assert ia.POUCAS_DATAS not in r3.avisos
+
+
 # ---- erros ---------------------------------------------------------------------------------------------------------
 
 def test_saida_invalida_registra_custo(amb):
     antes = importacoes.obter(amb.con, amb.imp.id).proposta
     with pytest.raises(ErroModelo):
         _ler(amb, LeitorFalso([ErroModelo("resposta_invalida", "x", Uso(800, 40))]))
-    assert _gasto(amb) == round(custo_brl(amb.settings, "gemini-3.8-flash", 800, 40), 4)
+    assert _gasto(amb) == round(custo_brl(amb.settings, "gemini-4-neon", 800, 40), 4)
     assert amb.con.execute("SELECT count(*) FROM leitura_ia").fetchone()[0] == 0
     assert importacoes.obter(amb.con, amb.imp.id).proposta == antes
 

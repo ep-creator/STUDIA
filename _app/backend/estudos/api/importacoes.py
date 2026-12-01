@@ -145,7 +145,7 @@ def _ler_em_segundo_plano(chave: tuple[str, int], banco: Path, raiz: Path, impor
         fim = _estado("pronto", _resultado(ia.ler_com_ia(con, raiz, importacao_id, settings, leitor, tipo, confirmado), con))
     except ErroModelo as e:
         fim = _estado("erro", erro=e.detalhe or e.motivo, motivo=e.motivo)
-    except DadoInvalido as e:   # confirmada ou descartada noutra aba durante a leitura
+    except (Conflito, DadoInvalido) as e:   # confirmada ou descartada noutra aba durante a leitura
         fim = _estado("erro", erro=str(e), motivo="conflito")
     except Exception:
         _log.exception("leitura com IA da importação %s falhou", importacao_id)

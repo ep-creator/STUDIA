@@ -25,6 +25,7 @@ from estudos.seguranca import caminho_seguro
 
 PEDIDO = "Extraia o planejamento desta disciplina."
 NADA_ENCONTRADO = "A IA não encontrou planejamento desta disciplina neste arquivo."
+POUCAS_DATAS = "Poucas datas encontradas; confira o documento original e, se faltou algo, tente ler de novo."
 _PROMPT = Path(__file__).parent / "prompts" / "planejamento.md"
 _TOKENS_POR_PAGINA = 800
 _TOKENS_PROMPT = 1500
@@ -134,18 +135,42 @@ def _sistema(ctx: ContextoLeitura) -> str:
                                                       unidades=unidades)
 
 
-def _partes(caminho: Path) -> list[dict]:
+def _pedido(ctx: ContextoLeitura) -> str:
+    return (
+        f'Extraia todo o planejamento da disciplina "{ctx.nome_materia}" em todas as páginas e tabelas do documento '
+        '(incluindo provas de todas as unidades, segunda chamada e exame final, se houver).'
+    )
+
+
+def _partes(caminho: Path, pedido: str) -> list[dict]:
     if caminho.suffix.lower() == ".txt":
         conteudo = {"text": formatos.ler_texto(caminho)}
     else:
         conteudo = {"inlineData": {"mimeType": formatos.mime(caminho),
                                    "data": base64.b64encode(caminho.read_bytes()).decode("ascii")}}
-    return [conteudo, {"text": PEDIDO}]
+    return [conteudo, {"text": pedido}]
 
 
 def parte_da_leitura(con, imp: Importacao, tipo: str) -> dict | None:
     """O rascunho de `tipo` que a leitura com IA desta importação trouxe (sem chamar o modelo de novo)."""
     return pipeline.parte_da_leitura(con, imp, tipo)
+
+
+def _aviso_curto(rascunhos: dict[str, dict]) -> str | None:
+    """Avisa quando o calendário veio suspeitamente vazio (ex.: só 1 prova em documento de várias tabelas)."""
+    cal = rascunhos.get("calendario")
+    if not cal:
+        return None
+    eventos = cal.get("eventos", [])
+    aulas = sum(len(u.get("aulas", [])) for u in cal.get("unidades", [])) + sum(
+        1 for e in eventos if e.get("tipo") == "aula"
+    )
+    provas_e_outros = sum(1 for u in cal.get("unidades", []) if u.get("prova") is not None) + sum(
+        1 for e in eventos if e.get("tipo") != "aula"
+    )
+    if aulas == 0 and provas_e_outros <= 1:
+        return POUCAS_DATAS
+    return None
 
 
 def conferir(con, raiz: Path, importacao_id: int, settings: Settings, confirmado: bool = False,
@@ -182,7 +207,7 @@ def ler_com_ia(con, raiz: Path, importacao_id: int, settings: Settings, cliente:
         return custo
 
     try:
-        saida, uso = cliente.ler_json(_sistema(ctx), _partes(caminho), ESQUEMA)
+        saida, uso = cliente.ler_json(_sistema(ctx), _partes(caminho, _pedido(ctx)), ESQUEMA)
     except ErroModelo as e:
         if e.uso is not None:   # os tokens já contados também custam
             registrar(e.uso)
@@ -195,6 +220,8 @@ def ler_com_ia(con, raiz: Path, importacao_id: int, settings: Settings, cliente:
         raise Conflito(f"A importação {importacao_id} mudou de estado durante a leitura.")
     if not rascunhos:
         avisos.append(NADA_ENCONTRADO)
+    elif aviso_curto := _aviso_curto(rascunhos):
+        avisos.append(aviso_curto)
     leitura = leituras_ia.registrar(con, imp.fonte_id, cliente.nome, uso.entrada, uso.saida, custo, validada, avisos)
     if not rascunhos:
         importacoes.vincular_leitura(con, importacao_id, leitura)

@@ -30,9 +30,11 @@
   <ol>
     {#each proposta.criterios as c, k (k)}
       <li>
-        <input class="criterio" value={c} aria-label={`Critério ${k + 1}`}
-          onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) alterar((p) => { p.criterios[k] = v }) }} />
-        <button class="acao-texto" aria-label={`Remover critério ${k + 1}`} onclick={() => alterar((p) => { p.criterios.splice(k, 1) })}>remover</button>
+        <div class="linha-criterio">
+          <textarea class="criterio" rows="2" value={c} aria-label={`Critério ${k + 1}`}
+            onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) alterar((p) => { p.criterios[k] = v }) }}></textarea>
+          <button class="acao-texto" aria-label={`Remover critério ${k + 1}`} onclick={() => alterar((p) => { p.criterios.splice(k, 1) })}>remover</button>
+        </div>
       </li>
     {/each}
   </ol>
@@ -51,7 +53,12 @@
   dl { display: grid; grid-template-columns: 7rem 1fr; gap: 0.25rem 0.75rem; align-items: center; }
   dt { color: var(--suave); }
   dd { margin: 0; }
-  dd input, .criterio { border: 0; border-bottom: 1px solid transparent; background: transparent; font: inherit; color: inherit; min-width: 16rem; }
+  dd input, .criterio { border: 0; border-bottom: 1px solid transparent; background: transparent; font: inherit; color: inherit; }
+  dd input { width: 100%; box-sizing: border-box; }
+  ol { padding-left: 1.4rem; }
+  ol li { margin-bottom: 0.35rem; }
+  .linha-criterio { display: flex; align-items: flex-start; gap: 0.6rem; }
+  .criterio { flex: 1; min-width: 0; width: 100%; field-sizing: content; resize: vertical; line-height: 1.4; padding: 0; }
   dd input:hover, dd input:focus, .criterio:hover, .criterio:focus { border-bottom-color: var(--borda); }
   .horario { margin-right: 0.8rem; white-space: nowrap; }
   h3 { margin: 1rem 0 0.3rem; font-family: var(--fonte-titulo); font-weight: 500; }

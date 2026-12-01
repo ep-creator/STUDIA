@@ -55,7 +55,7 @@ def test_ler_com_ia_ok(api):
     assert estado["estado"] == "pronto" and estado["erro"] is None
     corpo = estado["resultado"]
     assert corpo["motivo"] is None and corpo["custo_brl"] > 0 and corpo["irmas"] == []
-    assert corpo["importacao"]["tipo"] == "calendario" and corpo["importacao"]["leitura_ia"]["modelo"] == "gemini-3.8-flash"
+    assert corpo["importacao"]["tipo"] == "calendario" and corpo["importacao"]["leitura_ia"]["modelo"] == "gemini-4-neon"
 
 
 def test_post_volta_na_hora_e_o_get_conta_que_esta_lendo(api):
@@ -166,3 +166,17 @@ def test_tempo_limite_padrao_passa_dos_100_s_da_cloudflare(api):
     """Em segundo plano o limite da Cloudflare não vale mais: a leitura pode esperar o Gemini lento."""
     app, _, _ = api
     assert app.state.settings.importacao_ia_tempo_limite_s >= 150
+
+
+def test_descartada_durante_leitura_em_segundo_plano_vira_conflito(api):
+    app, cliente, nova = api
+    _, base, imp = nova("Cálculo 2")
+
+    class Descarta(LeitorFalso):
+        def ler_json(self, *a):
+            assert cliente.post(f"{base}/{imp}/descartar").status_code == 200
+            return super().ler_json(*a)
+
+    app.state.leitor_ia = Descarta([CAL])
+    estado = ler(cliente, base, imp)
+    assert estado["estado"] == "erro" and estado["motivo"] == "conflito"

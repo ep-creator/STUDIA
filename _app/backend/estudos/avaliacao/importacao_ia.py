@@ -34,10 +34,12 @@ class Documento:
     variante: str = "pdf"             # pdf | imagem (1ª página como PNG) | texto (texto extraído, como se colado)
     varias_materias: bool = False     # documento de várias disciplinas: prova a mais = linha de outra matéria
     mede: tuple[str, ...] = TODAS     # o que este documento deveria trazer
+    nome_materia: str | None = None   # nome diferente para a matéria temporária (ex.: sigla "ga")
 
     @property
     def rotulo(self) -> str:
-        return self.arquivo if self.variante == "pdf" else f"{self.arquivo} ({self.variante})"
+        base = self.arquivo if self.variante == "pdf" else f"{self.arquivo} ({self.variante})"
+        return f"{base} [{self.nome_materia}]" if self.nome_materia else base
 
 
 @dataclass
@@ -59,6 +61,7 @@ class Resultado:
     custo_brl: float = 0.0
     segundos: float = 0.0
     erro: str | None = None
+    detalhe: str = ""
 
 
 # Os documentos do §6.2: o que existe hoje no PC (matérias arquivadas e a lixeira)
@@ -72,6 +75,8 @@ DOCUMENTOS = [
     Documento("_lixeira/Sistemas Digitais (2026-11-27 17-51-57)", "PlanejamentoAulas_SD_ProfAbel_2026_2.pdf", None, mede=()),
     Documento("_arquivado-Calculo 2", "Calendario.pdf", "calendario", variante="imagem", mede=("provas", "aulas")),
     Documento("_arquivado-Calculo 2", "Calendario.pdf", "calendario", variante="texto", mede=("provas", "aulas")),
+    Documento("_arquivado-Geometria Analítica", "Calendário de Provas da Área II 2026.2  APROVADA PELO COLEGIADO_atualizado (1).pdf",
+              "calendario", varias_materias=True, mede=("provas",), nome_materia="ga"),
 ]
 
 
@@ -179,7 +184,7 @@ def avaliar_um(doc: Documento, workspace: Path, leitor: LeitorIA, pasta: Path, a
     app.state.leitor_ia = leitor
     with TestClient(app, base_url="http://127.0.0.1:8790") as cliente:
         nome, periodo = _materia(original / ARQUIVO_DB)
-        uid = cliente.post("/api/materias", json={"nome": nome, "periodo": periodo}).json()["uid"]
+        uid = cliente.post("/api/materias", json={"nome": doc.nome_materia or nome, "periodo": periodo}).json()["uid"]
         base = f"/api/materias/{uid}/importacoes"
         envio = cliente.post(base, files={"arquivo": (arquivo.name, arquivo.read_bytes())})
         if envio.status_code != 201:
@@ -199,8 +204,22 @@ def avaliar_um(doc: Documento, workspace: Path, leitor: LeitorIA, pasta: Path, a
             return r
         r.custo_brl = corpo["custo_brl"]
         rascunhos = [corpo["importacao"]] + [cliente.get(f"{base}/{i['id']}").json() for i in corpo["irmas"]]
+    confirmado = ler_confirmado(original / ARQUIVO_DB)
     lido = ler_rascunhos([(i["tipo"], i["proposta"]) for i in rascunhos])
-    return comparar(doc, ler_confirmado(original / ARQUIVO_DB), lido, r)
+    comparar(doc, confirmado, lido, r)
+    leitura_info = (corpo.get("importacao") or {}).get("leitura_ia") or {}
+    partes_detalhe = []
+    if leitura_info.get("observacoes"):
+        partes_detalhe.append(f"obs: {leitura_info['observacoes']}")
+    if leitura_info.get("avisos"):
+        partes_detalhe.append(f"avisos: {'; '.join(leitura_info['avisos'])}")
+    if "provas" in doc.mede and lido.provas != confirmado.provas:
+        if faltaram := sorted(confirmado.provas - lido.provas):
+            partes_detalhe.append(f"faltaram: {', '.join(faltaram)}")
+        if extras := sorted(lido.provas - confirmado.provas):
+            partes_detalhe.append(f"extras: {', '.join(extras)}")
+    r.detalhe = " | ".join(partes_detalhe)
+    return r
 
 
 def avaliar(documentos: list[Documento], workspace: Path, leitor: LeitorIA, rascunho: Path,

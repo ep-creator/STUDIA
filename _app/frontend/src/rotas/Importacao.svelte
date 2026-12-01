@@ -123,6 +123,7 @@
       await requisitar('POST', `${base}/${imp.id}/descartar`)
       selecionada = null
       versao++
+      void recarregar()
     } catch (e) {
       erro(e)
     }
@@ -139,7 +140,7 @@
     {#if imp}
       {@const p = imp.proposta as { classificacao: { tipo: string; confianca: number; revisar: boolean } }}
       <div class="cabeca"><CabecalhoProposta tipo={imp.tipo} classificacao={p.classificacao} ontrocar={trocarTipo} /></div>
-      <LerComIA {base} {imp} onlida={(r) => { if (r.importacao) abrir(r.importacao); versao++ }} onabrir={(id) => (selecionada = id)} />
+      <LerComIA {base} {imp} onlida={(r) => { if (r.importacao) abrir(r.importacao); versao++; void recarregar() }} onabrir={(id) => (selecionada = id)} />
 
       <!-- só o corpo rola: o cabeçalho (com o seletor de tipo) e o rodapé (Confirmar) ficam sempre à vista -->
       <div class="corpo">

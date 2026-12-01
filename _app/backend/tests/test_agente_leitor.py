@@ -17,7 +17,7 @@ def _leitor(resposta, guardar=None):
         if guardar is not None:
             guardar.append(pedido)
         return resposta(pedido) if callable(resposta) else resposta
-    return GeminiLeitor("chave", "gemini-3.8-flash", 30, transporte=httpx.MockTransport(tratar))
+    return GeminiLeitor("chave", "gemini-4-neon", 30, transporte=httpx.MockTransport(tratar))
 
 
 def _ok(partes, fim="STOP"):
@@ -29,12 +29,12 @@ def test_pedido_em_modo_json():
     pedidos = []
     _leitor(_ok([{"text": "{}"}]), pedidos).ler_json("Sistema", PARTES, ESQUEMA)
     [pedido] = pedidos
-    assert str(pedido.url).endswith("/models/gemini-3.8-flash:generateContent")
+    assert str(pedido.url).endswith("/models/gemini-4-neon:generateContent")
     assert pedido.headers["x-goog-api-key"] == "chave"
     corpo = json.loads(pedido.content)
     config = corpo["generationConfig"]
     assert config["responseMimeType"] == "application/json" and config["responseSchema"] == ESQUEMA
-    assert config["temperature"] == 0 and config["thinkingConfig"]["thinkingBudget"] == 1024
+    assert "temperature" not in config and "thinkingConfig" not in config
     assert corpo["systemInstruction"]["parts"][0]["text"] == "Sistema"
     assert corpo["contents"][0]["parts"] == PARTES
 
@@ -73,7 +73,7 @@ def test_tempo_esgotado():
 
 def test_leitor_falso():
     leitor = LeitorFalso([{"x": 1}, ErroModelo("indisponivel")])
-    assert leitor.nome == "gemini-3.8-flash"
+    assert leitor.nome == "gemini-4-neon"
     assert leitor.ler_json("S", PARTES, ESQUEMA) == ({"x": 1}, Uso(1000, 500))
     with pytest.raises(ErroModelo):
         leitor.ler_json("S2", [], {})

@@ -152,6 +152,7 @@ def _importacao_ia(argv: list[str]) -> int:
                                      description="Lê os documentos de planejamento com a IA e compara com o confirmado.")
     parser.add_argument("--workspace", type=Path, default=WORKSPACE, help="onde estão as matérias originais (só leitura)")
     parser.add_argument("--so", default=None, help="só os documentos cujo rótulo contém um destes trechos (vírgula)")
+    parser.add_argument("--detalhe", action="store_true", help="imprime observações, avisos e datas faltantes/extras")
     parser.add_argument("--gravar", action="store_true", help="grava a tabela em docs/avaliacoes/")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -170,6 +171,10 @@ def _importacao_ia(argv: list[str]) -> int:
     reais = f"{total:.2f}".replace(".", ",")
     resumo = f"{len(resultados)} documentos · {settings.importacao_ia_modelo} · total R$ {reais}"
     print(f"{resumo}\n\n{tabela}")
+    if args.detalhe:
+        for r in resultados:
+            if r.detalhe:
+                print(f"\n- {r.documento}: {r.detalhe}")
     if args.gravar:
         texto = f"# Avaliação da leitura com IA\n\n{resumo}\n\n{tabela}\n"
         print(f"gravado em {gravar(texto, WORKSPACE / 'docs' / 'avaliacoes', 'importacao-ia', datetime.date.today())}")

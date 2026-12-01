@@ -47,7 +47,7 @@ rascunho com o que ele achou. Use quando:
 
 Como funciona:
 
-- Ao lado do botão aparece a **estimativa** (ex.: *≈ R$ 0,04 · 4 páginas*). O custo entra no total do mês, junto com o
+- Ao lado do botão aparece a **estimativa** (ex.: *≈ R$ 0,30 · 4 páginas*). O custo entra no total do mês, junto com o
   assistente, e respeita o mesmo **teto mensal**. Arquivos acima de 20 páginas ou 12 MB não vão para a IA.
 - Se o rascunho já tinha algo, o app pergunta antes de **substituir**.
 - A leitura leva de 25 s a 1 min e roda no servidor: dá para recarregar a página ou bloquear o celular, e ao voltar

@@ -20,8 +20,8 @@ limiar_vinculo = 0.35
 # Tamanho máximo de um arquivo enviado (MB). A Cloudflare grátis recusa requisições acima de 100 MB.
 limite_upload_mb = 95
 # Leitura com IA dos documentos de planejamento (botão "Ler com IA" na revisão da importação).
-# O modelo precisa ter preço em [agente.precos]. Tempo abaixo dos 100 s da Cloudflare; tamanho abaixo do limite do Gemini.
-# ia_modelo = "gemini-3.8-flash"
+# O modelo precisa ter preço em [agente.precos]. Tamanho abaixo do limite inline do Gemini depois do base64.
+# ia_modelo = "gemini-4-neon"
 # ia_tempo_limite_s = 170
 # ia_max_paginas = 20
 # ia_max_mb = 12

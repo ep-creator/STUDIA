@@ -60,9 +60,9 @@ class Settings:
     limiar_vinculo: float = 0.35
     historico_max_grupos: int = 500
     limite_upload_mb: int = 95          # a Cloudflare grátis recusa requisições acima de 100 MB
-    # Leitura de documentos de planejamento com o Gemini ("Ler com IA"): modelo mais barato que o do tutor; o tempo fica
-    # abaixo dos 100 s da Cloudflare; o tamanho, abaixo dos 20 MB do pedido inline depois do base64 (4/3)
-    importacao_ia_modelo: str = "gemini-3.8-flash"
+    # Leitura de documentos de planejamento com o Gemini ("Ler com IA"): mesmo modelo forte do tutor (poucas
+    # chamadas por semestre); o tamanho fica abaixo dos 20 MB do pedido inline depois do base64 (4/3)
+    importacao_ia_modelo: str = "gemini-4-neon"
     importacao_ia_tempo_limite_s: int = 170   # em segundo plano: sem o limite de 100 s da Cloudflare
     importacao_ia_max_paginas: int = 20
     importacao_ia_max_mb: int = 12
@@ -139,7 +139,7 @@ def carregar_settings(app_dir: Path, workspace: Path | None = None, estado_dir: 
             valores[campo] = tuple(str(h).strip().lower() for h in valores[campo] if str(h).strip())
     settings = Settings(workspace=workspace, app_dir=app_dir, estado_dir=estado_dir, **valores)
     if settings.importacao_ia_modelo not in settings.agente_precos:
-        # Sem preço, custo_brl cairia no preço do modelo do tutor (4× maior): melhor recusar do que contar errado
+        # Sem preço em [agente.precos], custo_brl usaria o preço do modelo do tutor sem avisar: melhor recusar
         raise ValueError(f"O modelo de leitura '{settings.importacao_ia_modelo}' não tem preço em [agente.precos] do "
                          "config.toml")
     return settings
