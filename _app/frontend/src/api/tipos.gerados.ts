@@ -482,6 +482,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materias/{materia_uid}/provas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Provas */
+        get: operations["listar_provas_api_materias__materia_uid__provas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materias/{materia_uid}/provas/questoes/{questao_id}/topicos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Definir Topicos */
+        put: operations["definir_topicos_api_materias__materia_uid__provas_questoes__questao_id__topicos_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materias/{materia_uid}/provas/classificacao/estimativa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estimativa Classificacao */
+        get: operations["estimativa_classificacao_api_materias__materia_uid__provas_classificacao_estimativa_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materias/{materia_uid}/provas/classificacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estado Classificacao */
+        get: operations["estado_classificacao_api_materias__materia_uid__provas_classificacao_get"];
+        put?: never;
+        /** Iniciar Classificacao */
+        post: operations["iniciar_classificacao_api_materias__materia_uid__provas_classificacao_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materias/{materia_uid}/sessoes": {
         parameters: {
             query?: never;
@@ -1177,6 +1246,44 @@ export interface components {
             /** Chave */
             chave: string;
         };
+        /** ClassificacaoProvasEstado */
+        ClassificacaoProvasEstado: {
+            /** Estado */
+            estado: string;
+            /** Lote Atual */
+            lote_atual: number;
+            /** Total Lotes */
+            total_lotes: number;
+            /** Classificadas */
+            classificadas: number;
+            /** Total Questoes */
+            total_questoes: number;
+            /** Custo Brl */
+            custo_brl: number;
+            /** Avisos */
+            avisos: string[];
+            /** Erro */
+            erro: string | null;
+            /** Motivo */
+            motivo: string | null;
+            /** Total Mes */
+            total_mes: number | null;
+            /** Teto */
+            teto: number | null;
+        };
+        /** ClassificarProvasEntrada */
+        ClassificarProvasEntrada: {
+            /**
+             * Reclassificar
+             * @default false
+             */
+            reclassificar: boolean;
+            /**
+             * Confirmado
+             * @default false
+             */
+            confirmado: boolean;
+        };
         /** ContaEntrar */
         ContaEntrar: {
             /** Usuario */
@@ -1360,6 +1467,19 @@ export interface components {
             /** Motivo */
             motivo: string | null;
         };
+        /** EstimativaProvasSaida */
+        EstimativaProvasSaida: {
+            /** Questoes */
+            questoes: number;
+            /** Lotes */
+            lotes: number;
+            /** Custo Estimado Brl */
+            custo_estimado_brl: number;
+            /** Pode */
+            pode: boolean;
+            /** Motivo */
+            motivo: string | null;
+        };
         /** Evento */
         Evento: {
             /** Id */
@@ -1483,7 +1603,9 @@ export interface components {
             /** Lista Titulo */
             lista_titulo: string;
             /** Unidade */
-            unidade: number;
+            unidade: number | null;
+            /** Eh Prova */
+            eh_prova: boolean;
             /** Questoes */
             questoes: components["schemas"]["QuestaoRevisar"][];
         };
@@ -1644,7 +1766,11 @@ export interface components {
             /** Titulo */
             titulo: string;
             /** Unidade Id */
-            unidade_id: number;
+            unidade_id: number | null;
+            /** Tipo */
+            tipo: string;
+            /** Semestre */
+            semestre: string | null;
             /** Fonte Id */
             fonte_id: number | null;
             /** Liberacao */
@@ -1703,7 +1829,7 @@ export interface components {
         };
         /** Marcado */
         Marcado: {
-            placar: components["schemas"]["Placar"];
+            placar: components["schemas"]["Placar"] | null;
         };
         /** Materia */
         Materia: {
@@ -1881,6 +2007,36 @@ export interface components {
             /** Dias */
             dias: number;
         };
+        /** ProvaSaida */
+        ProvaSaida: {
+            /** Id */
+            id: number;
+            /** Codigo */
+            codigo: string;
+            /** Titulo */
+            titulo: string;
+            /** Semestre */
+            semestre: string | null;
+            /** Fonte Id */
+            fonte_id: number | null;
+            /** Questoes */
+            questoes: components["schemas"]["QuestaoProvaSaida"][];
+        };
+        /** ProvasSaida */
+        ProvasSaida: {
+            /** Provas */
+            provas: components["schemas"]["ProvaSaida"][];
+            /** Topicos */
+            topicos: components["schemas"]["TopicoCursoProvaSaida"][];
+            /** Resolucoes */
+            resolucoes: {
+                [key: string]: components["schemas"]["Documento"];
+            };
+            /** Pendentes Classificacao */
+            pendentes_classificacao: number;
+            /** Total Questoes */
+            total_questoes: number;
+        };
         /** ProximaProva */
         ProximaProva: {
             /** Data */
@@ -1910,6 +2066,13 @@ export interface components {
             pagina_pdf: number | null;
             /** Figura */
             figura: string | null;
+            /**
+             * Fora Ementa
+             * @default false
+             */
+            fora_ementa: boolean;
+            /** Topicos Classificados Em */
+            topicos_classificados_em?: string | null;
         };
         /** QuestaoEsquema */
         QuestaoEsquema: {
@@ -1944,6 +2107,25 @@ export interface components {
             lista_titulo: string;
             /** Unidade */
             unidade: number;
+        };
+        /** QuestaoProvaSaida */
+        QuestaoProvaSaida: {
+            /** Id */
+            id: number;
+            /** Rotulo */
+            rotulo: string;
+            /** Ordem */
+            ordem: number;
+            /** Enunciado Md */
+            enunciado_md: string;
+            /** Pagina Pdf */
+            pagina_pdf: number | null;
+            /** Topicos */
+            topicos: components["schemas"]["TopicoQuestaoProvaSaida"][];
+            /** Fora Ementa */
+            fora_ementa: boolean;
+            /** Classificada */
+            classificada: boolean;
         };
         /** QuestaoRevisar */
         QuestaoRevisar: {
@@ -2345,6 +2527,16 @@ export interface components {
             /** Ordem */
             ordem?: number | null;
         };
+        /** TopicoCursoProvaSaida */
+        TopicoCursoProvaSaida: {
+            /** Id */
+            id: number;
+            /** Titulo */
+            titulo: string;
+            /** Unidade */
+            unidade: number;
+            secao: components["schemas"]["SecaoVinculada"] | null;
+        };
         /** TopicoEditar */
         TopicoEditar: {
             /** Titulo */
@@ -2404,6 +2596,29 @@ export interface components {
             err: number;
             /** Dub */
             dub: number;
+        };
+        /** TopicoQuestaoProvaSaida */
+        TopicoQuestaoProvaSaida: {
+            /** Id */
+            id: number;
+            /** Titulo */
+            titulo: string;
+            /** Unidade */
+            unidade: number;
+            /** Origem */
+            origem: string;
+            /** Confianca */
+            confianca: number | null;
+        };
+        /** TopicosQuestaoEntrada */
+        TopicosQuestaoEntrada: {
+            /** Topico Ids */
+            topico_ids: number[];
+            /**
+             * Fora Ementa
+             * @default false
+             */
+            fora_ementa: boolean;
         };
         /** Unidade */
         Unidade: {
@@ -3475,6 +3690,186 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    listar_provas_api_materias__materia_uid__provas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvasSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    definir_topicos_api_materias__materia_uid__provas_questoes__questao_id__topicos_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questao_id: number;
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicosQuestaoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestaoProvaSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimativa_classificacao_api_materias__materia_uid__provas_classificacao_estimativa_get: {
+        parameters: {
+            query?: {
+                reclassificar?: boolean;
+            };
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimativaProvasSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estado_classificacao_api_materias__materia_uid__provas_classificacao_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificacaoProvasEstado"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    iniciar_classificacao_api_materias__materia_uid__provas_classificacao_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassificarProvasEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificacaoProvasEstado"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificacaoProvasEstado"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

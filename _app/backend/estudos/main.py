@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from estudos.api import (
     agente, app_web, auth, saude,
-    cronograma, documentos, fontes, formulas, historico, hoje, importacoes, listas, marcacoes, materias, painel, rag, topicos,
+    cronograma, documentos, fontes, formulas, historico, hoje, importacoes, listas, marcacoes, materias, painel, provas, rag, topicos,
     unidades,
 )
 from estudos.config import Settings
@@ -18,7 +18,7 @@ from estudos.seguranca import AutenticacaoMiddleware, CaminhoInvalido, OrigemLoc
 
 ROUTERS = (
     auth.router, materias.router, painel.router, hoje.router, marcacoes.router, historico.router, unidades.router,
-    topicos.router, listas.router, cronograma.router, formulas.router, documentos.router, importacoes.router,
+    topicos.router, listas.router, provas.router, cronograma.router, formulas.router, documentos.router, importacoes.router,
     rag.router, fontes.router, agente.router, saude.router,
 )
 
