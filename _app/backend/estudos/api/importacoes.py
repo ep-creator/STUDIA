@@ -1,17 +1,22 @@
 """Rotas de importação: upload → proposta revisável → edição/troca de tipo → confirmar ou descartar."""
 
+import datetime
+import threading
 import uuid
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from estudos.api.deps import Contexto, contexto_dep
-from estudos.api.respostas import ImportacaoSaida, Ok, ResumoImportacao
-from estudos.erros import ArquivoGrande, DadoInvalido
-from estudos.importacao import formatos, pipeline
+from estudos.agente.gasto import Gasto
+from estudos.agente.modelo import ErroModelo, GeminiLeitor, LeitorIA
+from estudos.agente.segredos import ler_chave
+from estudos.api.respostas import EstimativaIA, ImportacaoSaida, LeituraIASaida, Ok, ResumoImportacao
+from estudos.erros import ArquivoGrande, Conflito, DadoInvalido
+from estudos.importacao import formatos, ia, pipeline
 from estudos.modelos import Importacao
 from estudos.repos import importacoes, leituras_ia
 
@@ -95,3 +100,64 @@ def confirmar(importacao_id: int, ctx: Contexto = Depends(contexto_dep)) -> Resu
 def descartar(importacao_id: int, ctx: Contexto = Depends(contexto_dep)) -> Ok:
     pipeline.descartar(ctx.con, importacao_id)
     return {"ok": True}
+
+
+# ---- leitura com IA -------------------------------------------------------------------------------------------------
+
+_lendo: set[tuple[str, int]] = set()   # (matéria, importação) lendo agora: os ids se repetem entre matérias
+_trava_leitura = threading.Lock()
+
+
+class LerComIAEntrada(BaseModel):
+    tipo: str | None = None
+    confirmado: bool = False
+
+
+def _leitor(request: Request, settings) -> LeitorIA:
+    falso = getattr(request.app.state, "leitor_ia", None)   # testes
+    if falso is not None:
+        return falso
+    return GeminiLeitor(ler_chave(settings.estado_dir) or "", settings.importacao_ia_modelo,
+                        settings.importacao_ia_tempo_limite_s)
+
+
+@router.post("/{importacao_id}/ler-com-ia", responses={409: {}, 422: {}, 502: {}, 504: {}})
+def ler_com_ia(importacao_id: int, corpo: LerComIAEntrada, request: Request,
+               ctx: Contexto = Depends(contexto_dep)) -> LeituraIASaida:
+    """Lê o arquivo com a IA e preenche o rascunho (e irmãos). Síncrona: a chamada tem limite de tempo abaixo do da
+    Cloudflare. Sem chave ou acima do teto, responde com `motivo` e não gasta nada."""
+    chave = (ctx.materia.uid, importacao_id)
+    with _trava_leitura:
+        if chave in _lendo:
+            raise Conflito("Esta importação já está lendo com a IA; espere terminar.")
+        _lendo.add(chave)
+    try:
+        r = ia.ler_com_ia(ctx.con, ctx.materia.pasta, importacao_id, ctx.settings, _leitor(request, ctx.settings),
+                          corpo.tipo, corpo.confirmado)
+    except ErroModelo as e:
+        return JSONResponse({"erro": e.detalhe or e.motivo, "motivo": e.motivo},
+                            status_code=504 if e.motivo == "tempo_esgotado" else 502)
+    finally:
+        with _trava_leitura:
+            _lendo.discard(chave)
+    return {"importacao": _saida(r.importacao, ctx.con) if r.importacao else None, "irmas": r.irmas,
+            "custo_brl": r.custo_brl, "avisos": r.avisos, "motivo": r.motivo, "total_mes": r.total_mes, "teto": r.teto}
+
+
+@router.get("/{importacao_id}/estimativa-ia")
+def estimativa_ia(importacao_id: int, ctx: Contexto = Depends(contexto_dep)) -> EstimativaIA:
+    imp = importacoes.obter(ctx.con, importacao_id)
+    estimativa = ia.estimar(ctx.con, ctx.materia.pasta, imp, ctx.settings)
+    motivo = None
+    try:
+        ia.conferir_tamanho(ctx.con, ctx.materia.pasta, imp, ctx.settings)
+    except DadoInvalido:
+        motivo = "grande_demais"
+    if motivo is None and not ler_chave(ctx.settings.estado_dir):
+        motivo = "sem_chave"
+    if motivo is None and ctx.settings.teto_rigido:
+        total = Gasto(ctx.settings.estado_dir, ctx.settings.workspace).total_do_mes(datetime.date.today())
+        if total + estimativa.custo_estimado_brl > ctx.settings.teto_mensal_brl:
+            motivo = "teto_atingido"
+    return {"paginas": estimativa.paginas, "custo_estimado_brl": estimativa.custo_estimado_brl, "pode": motivo is None,
+            "motivo": motivo}

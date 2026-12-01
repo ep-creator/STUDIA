@@ -446,3 +446,20 @@ __all__ = [
     "SecaoLivro", "GrupoHistorico", "ResumoSincronizacao", "ExercicioLivro", "ConversaSaida", "PacoteContexto",
     "EstadoAgente", "EstadoAuth", "AnexoEnviado",
 ]
+
+
+class LeituraIASaida(TypedDict):
+    importacao: ImportacaoSaida | None   # None quando nada foi lido (motivo preenchido)
+    irmas: list[int]                     # rascunhos dos outros tipos achados no mesmo arquivo
+    custo_brl: float
+    avisos: list[str]
+    motivo: str | None                   # sem_chave, teto_atingido ou confirmar: nada foi enviado nem gasto
+    total_mes: float | None
+    teto: float | None
+
+
+class EstimativaIA(TypedDict):
+    paginas: int
+    custo_estimado_brl: float
+    pode: bool
+    motivo: str | None                   # sem_chave, teto_atingido ou grande_demais
