@@ -1,7 +1,8 @@
 # Smart import: reading planning documents with Gemini (design)
 
 > **Date:** 2026-12-01
-> **Status:** design for review (Neon), not approved yet. No code written.
+> **Status:** revised after Neon's review on 2026-12-01: every finding was checked in the code and applied (§11).
+> Waiting for Enzo's approval. No code written.
 > **Authors:** Enzo (what and why), Claude (how). The calls marked *(Claude's call)* are proposals open to change.
 > **Related:**
 > - [the server](../../servidor.md): where STUDIA runs, and Phase B;
@@ -167,7 +168,7 @@ Review screen of that import
 | No key | "Configure a chave do Gemini" (or, with `chave_bloqueada`, "o administrador configura") |
 | Over the cap | Same confirm/hard-cap behavior as the tutor |
 | Timeout / Gemini error | "Não consegui ler agora; tente de novo" |
-| File too big | "Arquivo grande demais para a leitura com IA (máx. 20 páginas / 15 MB)" |
+| File too big | "Arquivo grande demais para a leitura com IA (máx. 20 páginas / 12 MB)" |
 
 ### 5.2 Backend: new and changed pieces
 
@@ -180,15 +181,19 @@ def ler_com_ia(con, raiz: Path, importacao_id: int, settings: Settings, cliente:
 It does, in order:
 
 1. **Load the import.** It must be in state `proposta`. Load its `fonte`, and refuse files over the limits (20 pages
-   or 15 MB).
+   or 12 MB).
 2. **Check the key and the cap.** No key → `SemChave`. Over the cap → `TetoAtingido`. Use the same rules as
    `agente/laco.py`: with `teto_rigido`, never proceed; without it, the endpoint needs `confirmado=true`.
+   - **The cap check uses this read's own estimate** (`total_do_mes + custo_estimado_brl > teto`, from the same
+     function as `estimativa-ia`), not `Gasto.estimativa()`. That one reflects recent tutor turns on the more
+     expensive model.
 3. **Build the request** (§5.3):
    - the original file inline (PDF/image) or its extracted text (DOCX/TXT);
    - the course context: subject name, period (`materia.periodo`), and the default year from `_ano_padrao`;
    - the units that already exist, with their numbers and titles, so the model numbers new ones consistently.
 4. **Call Gemini in JSON mode** with the response schema (§5.3). Use non-streaming `:generateContent`, with a time
-   limit of `importacao_tempo_limite_s` (default 90 s, below Cloudflare's 100 s cutoff for the request).
+   limit of `ia_tempo_limite_s` (default **75 s**: 25 s of headroom under Cloudflare's 100 s cutoff for the file
+   handling, `derivar` and the database writes).
 5. **Record the cost:**
    - `Gasto(settings.estado_dir, settings.workspace).registrar(materia_uid, modelo, tokens_entrada, tokens_saida, custo)`;
    - **always, even if the result is discarded later or validation fails:** the tokens were spent.
@@ -202,7 +207,8 @@ It does, in order:
    The type of the current import is chosen with this rule:
    - if the user picked a type before clicking, that part fills the current import;
    - otherwise, the richest part does (the most dates and topics), and the import is retyped like `reprocessar` does.
-7. **Write:**
+7. **Write.** First re-read the import: if it was confirmed or discarded in another tab during the Gemini call,
+   write nothing (the cost stays recorded) and answer 409. Then:
    - the current import's draft = the converted part, plus `classificacao = {"tipo", "confianca": 1.0, "por": "ia",
      "modelo", "custo_brl", "lido_em"}`, run through `derivar` (topic↔section links etc. recalculated as today);
    - the raw validated AI output is kept under `proposta["ia"]`, for audit and for creating siblings without a new
@@ -218,21 +224,28 @@ class LeitorIA(Protocol):
 ```
 
 - **Real client:** `GeminiLeitor` posts to `…/models/{modelo}:generateContent` with
-  `generationConfig = {"responseMimeType": "application/json", "responseSchema": esquema, "temperature": 0}`.
-  It maps HTTP errors with the existing `_motivo_http`, reads `usageMetadata`, and raises `ErroModelo` on invalid
-  JSON.
+  `generationConfig = {"responseMimeType": "application/json", "responseSchema": esquema, "temperature": 0}`, plus a
+  small thinking budget (`thinkingConfig.thinkingBudget`, starting at 1024) *(Claude's call, tuned in §6.2)*. It:
+  - maps HTTP errors with the existing `_motivo_http`;
+  - reads only non-thought parts (`not parte.get("thought")`), like the tutor's client;
+  - counts `candidatesTokenCount + thoughtsTokenCount` as output tokens;
+  - raises `ErroModelo` with the `uso` attached on invalid JSON, `MAX_TOKENS` or a schema mismatch, so the cost is
+    still recorded.
 - **Fake:** `LeitorFalso` returns canned dicts, for tests.
 
-**Settings** (`config.py` and `config.toml`, in a new `[importacao.ia]` section) *(Claude's call)*:
+**Settings** (`config.py` and `config.toml`). They're **flat keys under the existing `[importacao]` section**:
+`_ler_toml` only reads one level deep, so a nested `[importacao.ia]` table wouldn't be read. *(Claude's call)*:
 
-| Setting | Default | Why |
+| Key in `[importacao]` → field | Default | Why |
 |---|---|---|
-| `importacao_modelo` | `"gemini-3.8-flash"` | Extraction doesn't need the tutor's model. Flash costs ~4× less (still cents after the January price doubling) |
-| `importacao_tempo_limite_s` | 90 | PDFs take longer than chat turns; must stay under Cloudflare's 100 s |
-| `importacao_max_paginas` | 20 | Planning documents are 1–10 pages |
-| `importacao_max_mb` | 15 | Keeps the inline request under Gemini's limit |
+| `ia_modelo` → `importacao_ia_modelo` | `"gemini-3.8-flash"` | Extraction doesn't need the tutor's model. Flash costs ~4× less (still cents after the January price doubling) |
+| `ia_tempo_limite_s` → `importacao_ia_tempo_limite_s` | 75 | Leaves 25 s under Cloudflare's 100 s |
+| `ia_max_paginas` → `importacao_ia_max_paginas` | 20 | Planning documents are 1–10 pages |
+| `ia_max_mb` → `importacao_ia_max_mb` | 12 | Base64 grows a file by 4/3; Gemini's inline limit is 20 MB for the whole request |
 
-`importacao_modelo` must exist in `[agente.precos]`, or the cost would be computed as zero.
+`ia_modelo` must exist in `[agente.precos]`. If it's missing, `custo_brl` doesn't compute zero: it silently uses the
+tutor model's price, about 4× higher. So `carregar_settings` refuses to start when the read model has no price, with
+a clear message.
 
 **API** (`api/importacoes.py`):
 
@@ -244,10 +257,12 @@ class LeitorIA(Protocol):
     the screen reuses the tutor's messages and its confirm dialog.
   - **Errors:** 409 if not in `proposta` state; 422 if the file is too big; 502 on a Gemini error; 504 on timeout. All
     as `{"erro": str, "motivo": str}`, the app's usual error shape.
-  - **Same import already being read:** 409 "já está lendo". Guard it with a per-import in-memory set, like
-    `_ocupadas` in `api/agente.py`.
-  - Runs synchronously inside the request: 10–60 s is under Cloudflare's 100 s limit. *(Claude's call. If real
-    calls get close to 100 s, change this to a background job plus polling.)*
+  - **Same import already being read:** 409 "já está lendo". Guard it with an in-memory set under a
+    `threading.Lock`, like `_ocupadas` in `api/agente.py`. The key is **`(materia_uid, importacao_id)`**: each subject
+    has its own `materia.db`, so import ids repeat across subjects.
+  - **Runs synchronously inside the request (v1):** the Gemini call has a 75 s limit, and flash on 1–10 pages is
+    expected at 5–20 s. If the evaluation (§6.2) shows calls routinely above 35–40 s, or locking the phone during a
+    read turns out to be annoying, switch to a `threading.Thread` plus polling, like `rag/indexador.py`.
 - `GET …/importacoes/{id}/estimativa-ia` → `{"paginas", "custo_estimado_brl", "pode": bool, "motivo": str|null}`.
   The button uses it before sending. The estimate *(Claude's call)*:
   - input ≈ pages × 800 tokens + 1 500 for the prompt (images count as 1 page);
@@ -255,23 +270,35 @@ class LeitorIA(Protocol):
   - priced with `custo_brl`;
   - it's an estimate, and the real cost is shown after.
 - `POST …/importacoes` (upload): accept `.pdf`, `.jpg`/`.jpeg`, `.png`, `.webp`, `.docx` and `.txt`.
-  - **Check by content, not by name:** the PDF header, image magic bytes, a zip containing `word/document.xml`,
-    UTF-8 text.
+  - **Check both the extension (allowlist) and the content:** the PDF header, image magic bytes, a zip containing
+    `word/document.xml`, text.
+    - **DOCX:** read `word/document.xml` only if it's at most 5 MB uncompressed, as a zip-bomb guard.
+    - **TXT:** refuse NUL and binary control bytes; decode as UTF-8 (with BOM), falling back to cp1252 for text files
+      saved on Windows.
   - **Storage:** non-PDF files are stored under `fontes/documentos/` with their own extension, and registered as
     `fonte` with `tipo="outro"`, `paginas=1` (images, text) or the DOCX page count if available (else 1).
-  - **No rules run on them:** the draft is the existing "empty" one, so the "Ler com IA" path is the obvious next
-    step.
-  - **The search indexer must skip** non-PDF sources quietly. It already catches `PdfInvalido`; a test confirms it.
+  - **No rules run on them:** the draft is the existing "empty" one, but with **`revisar: true`**. Otherwise it would
+    count as "pronto" in `FilaImportacao` and be swept into "Confirmar todos sem pendências" before it was read. The
+    flag is cleared when it's read with the AI, or saved explicitly as a reference.
+  - **Other parts of the app must handle non-PDF sources:** see §5.8.
 
 **`pipeline.py`:**
 
 - `receber_arquivo` branches on the content type (above).
 - `propor` and `confirmar` are unchanged.
 - A small helper creates a sibling import for the same `fonte_id` from an already converted part.
-- `reprocessar` (change type) on an AI-read import:
-  - re-runs the **rules** for the new type when the file is a PDF;
-  - **or** takes that type's part from `proposta["ia"]` when it exists;
-  - it doesn't call Gemini again. *(Claude's call.)*
+- `reprocessar` (change type), which today always calls `abrir_pdf`:
+  - if `proposta["ia"]` exists, it takes that type's part from it, with no new call;
+  - otherwise, for a PDF, it re-runs the **rules** for the new type, as today;
+  - otherwise (non-PDF, never read), it returns the **empty draft** for that type, without opening the file.
+
+  This also covers "Guardar como referência" (type `outro`) on a photo or DOCX. *(Claude's call.)*
+- **Re-upload of the same file:** `receber_arquivo` returns the existing draft if **any** import of that `fonte` is
+  still in `proposta`, not only the latest one (`importacoes.por_fonte` only looks at the latest row). With siblings,
+  the latest row can be confirmed while another is still pending.
+- **`editar` keeps `proposta["ia"]`:** if an edit sent from the screen doesn't carry the `ia` key, the stored one is
+  kept.
+- **`contar_pendencias` ignores the `ia` key,** so nothing inside the raw output can count as an item to review.
 
 ### 5.3 What is sent to Gemini
 
@@ -303,13 +330,17 @@ tutor's roles):
                  "provas": [{"unidade": int, "data": str, "hora_inicio": str|null, "hora_fim": str|null,
                  "certeza": "alta"|"baixa"}],
                  "outros_eventos": [{"tipo": "segunda_chamada"|"exame_final"|"extra"|"feriado", "data": str,
-                 "descricao": str, "certeza": "alta"|"baixa"}]},
+                 "unidade": int|null, "descricao": str, "certeza": "alta"|"baixa"}]},
   "turma": {"professor": str|null, "email": str|null,
             "horarios": [{"dia": 0-6 (0 = segunda), "inicio": "HH:MM", "fim": "HH:MM"}],
-            "referencias": [{"texto": str, "papel": "principal"|"complementar"}], "criterios": str|null},
+            "referencias": [{"texto": str, "papel": "principal"|"complementar"}], "criterios": [str]},
   "observacoes": str
 }
 ```
+
+The schema above is written loosely for reading. The real one uses **Gemini's OpenAPI 3.0 subset**: `"nullable":
+true`, not `["string", "null"]`; `enum` for the fixed values; `criterios` is a list of strings, as everywhere else in
+the code. If it were a single string, `definir_criterios` would save one row per letter.
 
 `observacoes` is a short free-text note from the model ("este documento cobre todas as disciplinas da Área II; mantive
 só Geometria Analítica"), shown on the review screen.
@@ -323,6 +354,10 @@ When the AI output has more than one non-empty part (e.g. `programa` **and** `ca
   `classificacao.por = "ia"` and the same `proposta["ia"]`. That's free, because there's no second call.
 - **The screen links them** ("Também encontrado neste arquivo: programa → abrir").
 - **They are only drafts:** the user confirms or discards each one, as usual. Nothing is saved without confirmation.
+- **No duplicates:** reading the same import again **updates** the pending sibling of the same `(fonte_id, tipo)`
+  instead of creating another one.
+- **The import list shows the type next to the file name** (`FilaImportacao.svelte` shows only the name today).
+  Otherwise two drafts of `PlanejamentoAulas.pdf` would look like a duplicate bug.
 
 **Alternative, for Enzo to decide:** don't create siblings, just show a button "Criar rascunho do programa" that
 creates the draft on click. That's slightly more control and one more click. Both cost the same (no extra call).
@@ -331,14 +366,15 @@ creates the draft on click. That's slightly more control and one more click. Bot
 
 | What | Rule |
 |---|---|
-| Dates | Valid ISO date. Outside a window of ±10 months around `ano_padrao`'s semester → dropped and reported in `avisos` |
+| Dates | Valid ISO date. The **semester window** is anchored on the semester's midpoint: `YYYY-04-01` for `.1`, `YYYY-10-01` for `.2` (from `materia.periodo`), otherwise `YYYY-07-01` of `ano_padrao`, from −6 to +12 months. A date **outside the window is kept**, with `revisar: true` and a warning: UFPE calendars sometimes run long, after strikes for example. Only **absurd dates** (more than 2 years from `ano_padrao`) are dropped, with a warning |
 | Unit numbers | Integer from 1 to 12, else dropped plus a warning |
 | Event types | One of the allowed set; anything else → dropped plus a warning |
 | Text | Topic and unit titles trimmed, empty ones dropped, max 200 characters; `descricao` max 300 characters |
 | Times | `HH:MM`, else `null` |
 | Duplicates | Same `(tipo, data, unidade)` collapse into one |
 | Uncertainty | `certeza: "baixa"` → `revisar: true` on that item, so it counts in "N itens para conferir"; `alta` → `revisar: false` |
-| Course-level events | Exams without a unit, and `outros_eventos`, go to the draft's `eventos` (course-level), as today's parser does |
+| Placement of events | Same as the rule parser: `aulas` and `outros_eventos` that have a `unidade` go into that unit's `aulas`; those with `unidade: null` go into the course-level `eventos` (classes get `"tipo": "aula"`). Exams go to `unidade.prova`. An exam with no unit goes to `eventos`. The draft's `ano` is filled with the year of the first date, so the screen doesn't show "Ano: não encontrado" |
+| Grading criteria | `criterios` must be a list of strings; anything else is dropped, with a warning |
 | Malformed output | Invalid JSON or schema mismatch → `ErroModelo("formato")`, draft unchanged, cost still recorded |
 
 ### 5.6 Frontend
@@ -353,6 +389,24 @@ creates the draft on click. That's slightly more control and one more click. Bot
   - **Links** to sibling drafts.
   - **The confirm/hard-cap dialog** reuses the tutor's wording.
 - **`tipos.gerados.ts`:** regenerated from OpenAPI.
+- **Uncertain items must be visible where they are,** not only counted in the footer:
+  - `PropostaPrograma.svelte` shows the "conferir" badge on topics with `revisar` (today only section links have
+    one);
+  - `PropostaCalendario.svelte` shows it on exams (`u.prova`) and course-level events too (today only on
+    `u.aulas`).
+- **List keys:** the `{#each}` loops in `PropostaCalendario.svelte` are keyed by `a.data` and `e.tipo + e.data`. Two
+  events on the same date would crash the list, so they're keyed by index (or `tipo + data + descricao + index`).
+- **`FilaImportacao.svelte`:** shows the draft's type next to the file name (§5.4).
+
+### 5.8 Non-PDF sources across the app
+
+Today the app assumes every `fonte` is a PDF. With photos, DOCX and TXT stored as sources:
+
+| Where | Today | Change |
+|---|---|---|
+| Search indexer (`rag/indexador.py`) | `PdfInvalido` → warning plus `return None`. The source isn't recorded in `estado`, so it's reopened and warned about **on every sync, forever** | Before `ler_paginas_limpas`, a non-`.pdf` suffix returns `0`, with no warning. It's recorded in `estado` once and skipped from then on |
+| Page image (`GET /fontes/{id}/pagina/{n}`, `api/fontes.py`) | `pymupdf.open` unguarded → 500 on DOCX/TXT | Non-PDF → 422 "não é um PDF" |
+| Library viewer (`Documentos.svelte` → `VisualizadorPdf`) | Renders every source as a PDF | Images: an `<img>` of the file (`/arquivos/...`). DOCX/TXT: name plus an "abrir/baixar" link. PDFs: unchanged |
 
 ### 5.7 Instances and Phase B
 
@@ -374,19 +428,43 @@ creates the draft on click. That's slightly more control and one more click. Bot
     through `confirmar` creates the expected units, topics and events;
   - **siblings:** a document with program plus calendar creates 1 sibling with the right part; no second model
     call;
-  - **validation:** a date outside the window, a bad event type, unit 0 and duplicate events are all dropped, with
-    warnings;
+  - **validation:**
+    - a date outside the semester window is kept with `revisar`;
+    - an absurd date (more than 2 years away), a bad event type, unit 0, duplicate events and a non-list
+      `criterios` are dropped, with warnings;
+    - `.2` semester dates in December and January are kept;
+  - **placement:** a class with a unit goes into that unit's `aulas`; one without a unit goes into `eventos`; `ano`
+    is filled;
+  - **round-trip of `turma`:** `criterios` as a list creates one row per criterion;
   - **uncertainty:** `certeza: baixa` → `revisar: true` and counted by `contar_pendencias`;
   - **cost:** recorded in `gasto_ia.db` once, also when validation fails;
   - **gates:** no key → `sem_chave`; with `teto_rigido` over the cap → `teto_atingido`, no call made; without
     `teto_rigido` → `confirmar` until `confirmado=true`;
-  - **state:** an import not in `proposta` → 409; the same import twice at once → 409.
+  - **state:**
+    - an import not in `proposta` → 409;
+    - the same import twice at once → 409;
+    - the same import id in two subjects at once → both run;
+    - discarded during the call → nothing written, cost recorded;
+  - **siblings:**
+    - reading twice updates the pending sibling instead of creating a duplicate;
+    - re-uploading the file with any sibling pending returns the pending one;
+  - **`editar` and pending items:** `editar` without the `ia` key keeps it; `contar_pendencias` ignores the `ia` key;
+  - **non-PDF sources:**
+    - the indexer records them once, without warnings;
+    - `pagina` returns 422;
+    - `reprocessar` on a photo returns the empty draft without opening it;
+    - an unread photo draft is not "pronto";
+  - **settings:** a read model with no price refuses to start.
 - **`GeminiLeitor`:** with a mocked transport, the request has `responseMimeType`, `responseSchema` and inline data;
   `usageMetadata` is parsed; HTTP 429/403/500 map to the existing reasons; invalid JSON → `ErroModelo`.
 - **Frontend:**
   - the button appears and has the right prominence for an empty draft vs a calendar draft vs a book;
   - the badge and siblings links render;
-  - the cap dialog works.
+  - the cap dialog works;
+  - the "conferir" badge appears on uncertain topics, exams and course-level events;
+  - two events on the same date render;
+  - the import list shows the type;
+  - the library shows an image source as `<img>` and a DOCX as a link.
 
 ### 6.2 Real-document evaluation (manual, marked `gemini`, with Enzo's key, not in CI)
 
@@ -427,11 +505,23 @@ Results are written to `docs/avaliacoes/`, like the earlier evaluations.
 
 1. **`LeitorIA`**, `GeminiLeitor` and `LeitorFalso` in `agente/modelo.py`, with tests.
 2. **Settings** in `config.py` / `config.toml`, plus the price check.
-3. **Upload of new formats:** detection, storage, empty draft, indexer skip; DOCX/TXT text extraction. Tests.
+3. **Upload of new formats:**
+   - detection with the safety checks, storage, and the empty draft with `revisar`;
+   - DOCX/TXT text extraction;
+   - non-PDF sources across the app (§5.8): indexer, page image, library viewer;
+   - `reprocessar` without `abrir_pdf` for non-PDFs;
+   - re-upload with any pending sibling.
+
+   Tests.
 4. **`importacao/ia.py`:** prompt file, schema, request building, validation, conversion to drafts, siblings, cost
    recording, gates. Tests with the fake client.
 5. **API endpoints** (`ler-com-ia`, `estimativa-ia`), plus the concurrency guard. Tests.
-6. **Frontend:** `AreaSoltar`, the "Ler com IA" button, badge, siblings links, the cap dialog; regenerate types.
+6. **Frontend:**
+   - `AreaSoltar`, the "Ler com IA" button, badge, siblings links, the cap dialog;
+   - "conferir" on topics, exams and events, and the `{#each}` keys;
+   - the type in `FilaImportacao`;
+   - regenerate types.
+
    Tests.
 7. **The evaluation script** and its first run with real documents; prompt tuning; write up the results.
 8. **Docs:** `docs/guia.md` (how to use it) and `docs/servidor.md` (the new setting).
@@ -453,11 +543,33 @@ Results are written to `docs/avaliacoes/`, like the earlier evaluations.
 2. **Success criteria in §6.2:** are those numbers what "it works" means to you?
 3. **Model:** OK to use `gemini-3.8-flash` for import (cheaper) and keep `gemini-4-neon` for the tutor?
 
-**For Neon (review):**
+**Questions that were for Neon, answered on 2026-12-01 and applied:**
 
-4. **Synchronous call vs background job:** the request waits for Gemini, with a 90 s limit under Cloudflare's 100 s
-   cutoff. Calls are expected at 10–60 s. Is that safe enough, or should it be a background job plus polling from the
-   start?
-5. **Ownership of the raw `proposta["ia"]`:** it's stored with the draft for audit and siblings. Any concern about
-   size or privacy?
-6. **Validation window (±10 months):** too strict or too loose for semesters that cross December?
+4. **Synchronous call vs background job:** synchronous for v1, with the limit lowered to 75 s. Measure in §6.2; if
+   calls routinely go above 35–40 s, or locking the phone gets in the way, switch to a thread plus polling.
+5. **The raw `proposta["ia"]`:** size (5–30 KB) and privacy are fine. Guard two things: `contar_pendencias` ignores
+   it, and `editar` keeps it.
+6. **Validation window:** anchored on the semester's midpoint, from −6 to +12 months. Out-of-window dates are kept
+   for review; only dates more than 2 years away are dropped.
+
+## 11. Neon's review (2026-12-01): what changed
+
+Every point was checked against the code before it was applied.
+
+| # | Finding | Where it's applied |
+|---|---|---|
+| 1 | `criterios` is `list[str]` everywhere; a string would be saved one row per letter | §5.3 schema, §5.5 |
+| 2 | Indexer: non-PDF → `return None` → reopened and warned about on every sync | §5.8 |
+| 3 | Library viewer and `pagina` endpoint assume PDF | §5.8 |
+| 4 | `reprocessar` always calls `abrir_pdf` | §5.2 `pipeline.py` |
+| 5 | An unread non-PDF draft would be "pronto" and swept into batch confirm | §5.2 upload (`revisar: true`) |
+| 6 | Uncertain topics, exams and events not shown; `{#each}` keyed by date crashes on duplicates | §5.6 |
+| 7 | `config.py` reads one level of TOML; the missing-price fallback is the tutor's price, not zero | §5.2 settings |
+| 8 | Classes without a unit → `eventos`; fill `ano`; `outros_eventos` gets an optional `unidade` | §5.3, §5.5 |
+| — | Lock key `(materia_uid, importacao_id)`; re-check the state before writing | §5.2 |
+| — | 15 MB plus base64 goes over 20 MB → 12 MB | §5.2 settings |
+| — | Thought parts, `thoughtsTokenCount`, `uso` on errors, OpenAPI `nullable` | §5.2 client, §5.3 |
+| — | Cap check with this read's own estimate | §5.2 step 2 |
+| — | DOCX zip-bomb guard; TXT encodings and binary bytes | §5.2 upload |
+| — | Re-upload with any pending sibling; reading again doesn't duplicate siblings | §5.2, §5.4 |
+| — | Import list shows the type (siblings) | §5.4, §5.6 |
