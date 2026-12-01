@@ -1,0 +1,183 @@
+# Gabarito verificado de 5 provas reais de Geometria Analítica (UFPE Área II) contra os tópicos atuais.
+pasta = "_dev-provas/geometria-analitica"
+
+[[topicos]]
+unidade = 1
+titulo = "Vetores no plano e no espaço, operações e soma vetorial"
+
+[[topicos]]
+unidade = 1
+titulo = "Dependência linear, independência linear, bases e mudança de base"
+
+[[topicos]]
+unidade = 1
+titulo = "Produto escalar (interno), norma, ângulo e projeção ortogonal"
+
+[[topicos]]
+unidade = 1
+titulo = "Produto vetorial, produto misto, áreas e volumes"
+
+[[topicos]]
+unidade = 2
+titulo = "Equações da reta e do plano"
+
+[[topicos]]
+unidade = 2
+titulo = "Posição relativa, interseção, ângulo e distância entre retas, planos e pontos"
+
+[[topicos]]
+unidade = 3
+titulo = "Cônicas (parábola, elipse, hipérbole) e mudança de coordenadas / rotação"
+
+[[topicos]]
+unidade = 3
+titulo = "Esferas e superfícies quádricas"
+
+# EE1 26.1
+[[casos]]
+arquivo = "EE1 26.1.pdf"
+rotulo = "1"
+aceitos = ["Vetores", "Dependência linear", "bases"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE1 26.1.pdf"
+rotulo = "2"
+aceitos = ["Dependência linear", "Vetores"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE1 26.1.pdf"
+rotulo = "3"
+aceitos = ["Dependência linear", "bases"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE1 26.1.pdf"
+rotulo = "4"
+aceitos = ["Produto escalar", "Produto vetorial", "Dependência linear"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE1 26.1.pdf"
+rotulo = "5"
+aceitos = ["Produto escalar"]
+fora_ementa = false
+
+# EE2 26.1
+[[casos]]
+arquivo = "EE2 26.1.pdf"
+rotulo = "1"
+aceitos = ["Produto escalar", "Produto vetorial"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE2 26.1.pdf"
+rotulo = "2"
+aceitos = ["Produto vetorial", "produto misto"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE2 26.1.pdf"
+rotulo = "3"
+aceitos = ["Equações da reta e do plano", "Posição relativa"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE2 26.1.pdf"
+rotulo = "4"
+aceitos = ["Equações da reta e do plano", "Posição relativa"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE2 26.1.pdf"
+rotulo = "5"
+aceitos = ["Equações da reta e do plano", "Posição relativa"]
+fora_ementa = false
+
+# EE3 26.1
+[[casos]]
+arquivo = "EE3 26.1.pdf"
+rotulo = "1"
+aceitos = ["Posição relativa", "distância", "ângulo"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE3 26.1.pdf"
+rotulo = "2"
+aceitos = ["Cônicas"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE3 26.1.pdf"
+rotulo = "3"
+aceitos = ["Cônicas"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE3 26.1.pdf"
+rotulo = "4"
+aceitos = ["Esferas"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE3 26.1.pdf"
+rotulo = "5"
+aceitos = ["quádricas"]
+fora_ementa = false
+
+# Final 26.1
+[[casos]]
+arquivo = "Final 26.1.pdf"
+rotulo = "1"
+aceitos = ["Dependência linear", "bases", "Vetores"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "Final 26.1.pdf"
+rotulo = "2"
+aceitos = ["Dependência linear", "Produto escalar", "Produto vetorial"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "Final 26.1.pdf"
+rotulo = "3"
+aceitos = ["Produto vetorial", "produto misto", "Equações da reta e do plano"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "Final 26.1.pdf"
+rotulo = "4"
+aceitos = ["Cônicas", "Posição relativa", "Equações da reta e do plano"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "Final 26.1.pdf"
+rotulo = "5"
+aceitos = ["quádricas"]
+fora_ementa = false
+
+# EE1 23.1 (contém matriz inversa, função quadrática e sistema linear: fora da ementa atual)
+[[casos]]
+arquivo = "EE1 23.1.pdf"
+rotulo = "1"
+aceitos = []
+fora_ementa = true
+
+[[casos]]
+arquivo = "EE1 23.1.pdf"
+rotulo = "2"
+aceitos = ["Vetores", "bases", "Dependência linear"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE1 23.1.pdf"
+rotulo = "3"
+aceitos = ["bases", "Produto escalar", "projeção ortogonal"]
+fora_ementa = false
+
+[[casos]]
+arquivo = "EE1 23.1.pdf"
+rotulo = "4"
+aceitos = ["Produto escalar"]
+fora_ementa = false

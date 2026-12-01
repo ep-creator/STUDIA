@@ -256,6 +256,14 @@ Never edit a `materia.db` by hand.
   1. Stop `studia`.
   2. Restore the snapshot taken by the deploy into `/srv/studia`, then `chown -R 1000:1000 /srv/studia`.
   3. Start the previous image.
+  *(Important: always take a `/srv/studia` backup before deploying schema migrations that rebuild tables such as `0009_provas_antigas.sql`.)*
+
+### Past-Exam AI tagging settings (`[provas]`)
+
+In `_app/config.toml` (or `<estado_dir>/config.toml`):
+- `ia_modelo` (default `"gemini-4-neon"` — must have pricing in `[agente.precos]`)
+- `ia_lote` (default `25` questions per text-only request)
+- `ia_tempo_limite_s` (default `120` seconds per batch)
 
 ### Backups
 
