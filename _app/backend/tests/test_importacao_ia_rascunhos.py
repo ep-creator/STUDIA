@@ -96,6 +96,17 @@ def test_colocacao():
     assert cal["ano"] == 2026
 
 
+def test_prova_sem_unidade_vai_para_os_gerais_para_conferir():
+    """O esquema pede a unidade da prova, mas o modelo pode mandar null: não pode quebrar depois de gastar."""
+    saida = _cal([_aula("2026-09-01")],
+                 [{"unidade": None, "data": "2026-10-19", "hora_inicio": None, "hora_fim": None, "certeza": "alta"},
+                  {"unidade": 1, "data": "2026-09-14", "hora_inicio": None, "hora_fim": None, "certeza": "alta"}])
+    cal = para_rascunhos(validar(saida, CTX)[0])["calendario"]
+    assert [u["numero"] for u in cal["unidades"]] == [1] and cal["unidades"][0]["prova"]["data"] == "2026-09-14"
+    [geral] = cal["eventos"]
+    assert (geral["tipo"], geral["data"], geral["revisar"]) == ("prova", "2026-10-19", True)
+
+
 def test_turma():
     saida = {"turma": {"professor": " Ana Lima ", "email": "ana@ufpe.br",
                        "horarios": [{"dia": 0, "inicio": "08:00", "fim": "10:00"}, {"dia": 7, "inicio": "08:00", "fim": "10:00"}],

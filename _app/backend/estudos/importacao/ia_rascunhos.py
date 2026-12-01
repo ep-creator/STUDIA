@@ -193,6 +193,9 @@ def _rascunho_calendario(parte: dict) -> dict | None:
     for e in parte.get("aulas", []) + parte.get("outros_eventos", []):
         (da_unidade(e["unidade"])["aulas"] if e["unidade"] is not None else eventos).append(_sem_unidade(e))
     for p in parte.get("provas", []):
+        if p["unidade"] is None:   # o esquema pede a unidade, mas o modelo pode mandar null: fica nos gerais, para conferir
+            eventos.append({**_sem_unidade(p), "revisar": True})
+            continue
         u = da_unidade(p["unidade"])
         if u["prova"] is None:
             u["prova"] = _sem_unidade(p)

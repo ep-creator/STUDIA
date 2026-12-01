@@ -91,3 +91,10 @@ def test_arquivo_ausente_vira_erro_sem_parar(original, tmp_path):
     ws, nome = original
     [r] = avaliar([Documento(nome, "Nao existe.pdf", "calendario")], ws, LeitorFalso([]), tmp_path / "rascunho")
     assert r.erro and "não encontrado" in r.erro
+
+
+def test_feriado_na_unidade_nao_conta_como_aula():
+    from estudos.avaliacao.importacao_ia import ler_rascunhos
+    cal = {"unidades": [{"numero": 1, "prova": None, "aulas": [
+        {"tipo": "aula", "data": "2026-09-01"}, {"tipo": "feriado", "data": "2026-09-07"}]}], "eventos": []}
+    assert ler_rascunhos([("calendario", cal)]).aulas == {"2026-09-01"}

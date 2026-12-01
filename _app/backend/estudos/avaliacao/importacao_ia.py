@@ -102,7 +102,7 @@ def ler_rascunhos(rascunhos: list[tuple[str, dict]]) -> Datas:
     for tipo, p in rascunhos:
         if tipo == "calendario":
             for u in p.get("unidades", []):
-                lido.aulas |= {a["data"] for a in u.get("aulas", [])}
+                lido.aulas |= {a["data"] for a in u.get("aulas", []) if a.get("tipo", "aula") == "aula"}
                 if u.get("prova"):
                     lido.provas.add(u["prova"]["data"])
             for e in p.get("eventos", []):
