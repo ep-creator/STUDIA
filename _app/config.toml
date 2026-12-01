@@ -59,3 +59,9 @@ tempo_limite_s = 60
 "gemini-4-neon" = { entrada = 3.00, saida = 15.00 }
 # 3.8 Flash: estes valores valem até 31/12/2026; em 1/1/2027 dobram (1.50 e 7.50).
 "gemini-3.8-flash" = { entrada = 0.75, saida = 3.75 }
+
+# [provas]
+# Classificação automática de questões de provas antigas contra os tópicos atuais da matéria.
+# ia_modelo = "gemini-4-neon"
+# ia_lote = 25
+# ia_tempo_limite_s = 120
