@@ -136,3 +136,36 @@ def test_titulos_de_parte_em_romanos_viram_conteudos(tmp_path):
     a = extrair_listas(abrir_pdf(criar_pdf(tmp_path / "romanos.pdf", [texto])), "Lista 2 - GA.pdf")
     assert [normalizar(c) for c in a.conteudos] == ["matrizes gauss jordan e determinantes", "subespacos e bases"]
     assert [q.rotulo for q in a.listas[0].questoes] == ["1", "2", "3"]
+
+
+# Geometria Analítica (UFPE): a lista começa pelo nome da disciplina e por títulos de parte em romanos, sem
+# cabeçalho "Lista de Exercícios"; o texto de uma questão fala em "sublista"
+_LISTA_GA = ("Geometria Analítica:\nI. Matrizes, Gauss–Jordan e Determinantes\n1. Resolva o sistema por Gauss–Jordan.\n"
+             "2. Os vetores v1, v2, v3\npertencem a R4. Encontre uma sublista maximal de vetores L.I. e escreva cada vetor\n"
+             "3. Calcule o determinante.")
+
+
+def test_titulo_nao_sai_de_palavra_que_contem_lista(tmp_path):
+    a = extrair_listas(abrir_pdf(criar_pdf(tmp_path / "Lista 2 - GA.pdf", [_LISTA_GA])), "Lista 2 - GA.pdf")
+    [lista] = a.listas
+    assert (lista.codigo, lista.titulo) == ("L2", "Lista 2")
+    assert "sublista" not in a.titulo and len(lista.questoes) == 3
+
+
+def test_codigo_pelo_ordinal_no_nome_do_arquivo(tmp_path):
+    nome = "Geometria_Analitica_Terceira_Lista_de_Exercicios.pdf"
+    a = extrair_listas(abrir_pdf(criar_pdf(tmp_path / nome, [_LISTA_GA])), nome)
+    assert (a.listas[0].codigo, a.listas[0].titulo) == ("L3", "Lista 3")
+
+
+def test_titulo_da_lista_so_no_cabecalho_antes_das_questoes(tmp_path):
+    texto = "Cálculo 2\n1. Mostre que a lista de vetores abaixo é L.I.\n2. Derive.\n3. Integre."
+    a = extrair_listas(abrir_pdf(criar_pdf(tmp_path / "Lista 7.pdf", [texto])), "Lista 7.pdf")
+    assert (a.listas[0].codigo, a.listas[0].titulo) == ("L7", "Lista 7")
+
+
+def test_sem_numero_em_lugar_nenhum_o_titulo_e_o_nome_do_arquivo_legivel(tmp_path):
+    nome = "revisao_final_GA.pdf"
+    a = extrair_listas(abrir_pdf(criar_pdf(tmp_path / nome, [_LISTA_GA])), nome)
+    # o código continua o nome do arquivo (único, para não mesclar com outra lista); o título fica legível
+    assert (a.listas[0].codigo, a.listas[0].titulo) == ("revisao_final_GA", "revisao final GA")

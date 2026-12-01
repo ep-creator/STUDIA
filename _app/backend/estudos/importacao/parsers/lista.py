@@ -16,6 +16,11 @@ _LINHA_ROTULOS = re.compile(r"^o\s+(.+)$")
 _UNIDADE_TITULO = re.compile(r"exercicios d[ao] (\w+) unidade")
 _LISTA_TITULO = re.compile(r"^(\w+)\s+lista\b", re.I)
 _LISTA_ARQUIVO = re.compile(r"lista\s*(\d+)", re.I)
+_ORDINAL_LISTA = re.compile(r"(\w+)\s+lista\b", re.I)  # "Terceira_Lista_de_Exercicios" (já com "_" virando espaço)
+# Cabeçalho de lista: "Lista de Exercícios - 1", "Quinta Lista de Exercícios", "Exercícios da terceira unidade". Palavra
+# inteira ("sublista" não conta) e curta (uma frase comprida é texto de questão)
+_CABECALHO = re.compile(r"\b(lista|exercicios?)\b")
+_MAX_CABECALHO = 90
 # "1. …", "1) …", "Questão 1. …", "Questão 2) …"
 _QUESTAO = re.compile(r"^(?:quest[ãa]o\s+)?(\d{1,3})\s*[.)]\s*(.*)$", re.I)
 _MAX_LINHAS_CONTEUDOS = 4
@@ -90,13 +95,33 @@ def _por_secao(linhas: list[tuple[int, str]], arquivo: ArquivoListas) -> None:
             atual.questoes.append(existentes[rotulo])
 
 
-def _codigo_numerada(titulo: str, nome_arquivo: str) -> str:
-    m = _LISTA_TITULO.match(titulo)
+def _nome_legivel(nome_arquivo: str) -> str:
+    """Nome do arquivo sem extensão, com "_" virando espaço ("Lista_3_GA.pdf" → "Lista 3 GA")."""
+    return re.sub(r"\s+", " ", PurePath(nome_arquivo).stem.replace("_", " ")).strip()
+
+
+def _cabecalho(linhas: list[tuple[int, str]]) -> str | None:
+    """O cabeçalho da lista: só antes da primeira questão (depois disso, "lista" é texto de questão)."""
+    for _, linha in linhas:
+        if _QUESTAO.match(linha):
+            return None
+        if len(linha) <= _MAX_CABECALHO and _CABECALHO.search(normalizar(linha)):
+            return linha
+    return None
+
+
+def _codigo_numerada(titulo: str | None, nome_arquivo: str) -> str:
+    m = _LISTA_TITULO.match(titulo or "")
     if m and (n := ordinal_para_int(m.group(1))):
         return f"L{n}"
-    m = _LISTA_ARQUIVO.search(nome_arquivo)
+    legivel = _nome_legivel(nome_arquivo)
+    m = _LISTA_ARQUIVO.search(legivel)
     if m:
         return f"L{int(m.group(1))}"
+    m = _ORDINAL_LISTA.search(legivel)
+    if m and (n := ordinal_para_int(m.group(1))):
+        return f"L{n}"
+    # sem número em lugar nenhum: o nome do arquivo, que não colide com outra lista (mesmo código = mesma lista)
     return PurePath(nome_arquivo).stem or "Lista"
 
 
@@ -118,8 +143,13 @@ def _conteudos(linhas: list[tuple[int, str]]) -> list[str]:
 
 
 def _numerada(linhas: list[tuple[int, str]], arquivo: ArquivoListas, nome_arquivo: str) -> None:
-    titulo = next((l for _, l in linhas if "lista de exercicios" in normalizar(l)), arquivo.titulo)
-    lista = ListaExtraida(_codigo_numerada(titulo, nome_arquivo), titulo, None)
+    cabecalho = _cabecalho(linhas)
+    codigo = _codigo_numerada(cabecalho, nome_arquivo)
+    # sem cabeçalho, o título é "Lista 3" (o número veio do nome do arquivo) ou o nome do arquivo legível; nunca a
+    # primeira linha, que costuma ser o nome da disciplina ("Geometria Analítica:")
+    titulo = cabecalho or (f"Lista {codigo[1:]}" if re.fullmatch(r"L\d+", codigo) else _nome_legivel(nome_arquivo) or codigo)
+    arquivo.titulo = titulo
+    lista = ListaExtraida(codigo, titulo, None)
     arquivo.listas.append(lista)
     esperado = 1
     # Questão suspeita: começou logo depois de um número solto na mesma página ("x^{1/2}" vira "1" e "2. …").
@@ -166,8 +196,7 @@ def _numerada(linhas: list[tuple[int, str]], arquivo: ArquivoListas, nome_arquiv
 
 def extrair_listas(doc: DocumentoPdf, nome_arquivo: str = "") -> ArquivoListas:
     linhas = _linhas(doc)
-    titulo = next((l for _, l in linhas if "exercicio" in normalizar(l) or "lista" in normalizar(l)),
-                  linhas[0][1] if linhas else PurePath(nome_arquivo).stem)
+    titulo = _cabecalho(linhas) or (linhas[0][1] if linhas else _nome_legivel(nome_arquivo))
     m = _UNIDADE_TITULO.search(normalizar(titulo))
     unidade = ordinal_para_int(m.group(1)) if m else None
     referencia = next((l for _, l in linhas if l.count(",") >= 2 and re.match(r"^[A-Z]\.\s*[A-Z]", l)), None)

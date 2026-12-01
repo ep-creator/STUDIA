@@ -5,7 +5,7 @@
   // e não dá para confiar nele. A resolução continua escondida até a aba ser aberta.
   import { API_BASE, requisitar, urlArquivo } from '../api/cliente'
   import { caminhoDaFonte } from '../estado/fontes'
-  import { semTituloRepetido } from '../apresentacao'
+  import { codigoQuebravel, semTituloRepetido } from '../apresentacao'
   import type { Documento, DocumentoComCorpo, ExercicioLivro, Formula, ListaComQuestoes, Questao, SecaoVinculada } from '../api/tipos'
   import { erro } from '../estado/avisos.svelte'
   import { SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
@@ -139,7 +139,7 @@
 
 <aside class="detalhe" aria-label="Questão selecionada">
   <header class="cabeca">
-    <h2>{lista.codigo} #{questao.rotulo}</h2>
+    <h2>{codigoQuebravel(lista.codigo)} #{questao.rotulo}</h2>
     <span class="suave">{lista.titulo}{questao.linha === 2 ? ' · reforço' : ''}</span>
     {#if onanterior || onproxima}
       <span class="passos">
@@ -262,7 +262,7 @@
 <style>
   .detalhe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; min-width: 0; }
   .cabeca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; }
-  h2 { font-size: 1.6rem; margin: 0; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 1.6rem; margin: 0; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
   .passos { margin-left: auto; display: flex; gap: 1.2rem; font-size: 0.92rem; }
   /* o enunciado é o que se lê primeiro: um passo acima do texto da página */
   .enunciado { font-size: 1.12rem; line-height: 1.6; max-width: 46rem; }

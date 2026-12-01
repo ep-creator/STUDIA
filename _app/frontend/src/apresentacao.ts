@@ -183,3 +183,14 @@ export function desempenho(lista: { questoes: { id: number }[] }, marcacoes: Rec
   const ok = conta('ok'), err = conta('err'), dub = conta('dub'), total = lista.questoes.length
   return { ok, err, dub, falta: total - ok - err - dub, total }
 }
+
+/** Código de lista para mostrar: nomes de arquivo como "Geometria_Analitica_Terceira_Lista" não têm espaço e não
+ *  quebram linha; um espaço invisível depois de cada "_" deixa quebrar ali (o texto continua igual). */
+export function codigoQuebravel(codigo: string): string {
+  return codigo.replaceAll('_', '_​')
+}
+
+/** Código comprido demais para a coluna estreita dos códigos (15.4, 15.10, L5): vai numa linha própria. */
+export function codigoLongo(codigo: string): boolean {
+  return codigo.length > 6
+}

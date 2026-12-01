@@ -3,7 +3,7 @@
   // resoluções gravadas. Tudo ligado por regras no motor (seção do tópico, listas do tópico, código no título).
   import { requisitar } from '../api/cliente'
   import type { DocumentoComCorpo, SecaoVinculada, TopicoPagina } from '../api/tipos'
-  import { CLASSE_ESTADO_TOPICO, DEFINICAO_ESTADO, compararNomes, nomeUnidade } from '../apresentacao'
+  import { CLASSE_ESTADO_TOPICO, DEFINICAO_ESTADO, codigoQuebravel, compararNomes, nomeUnidade } from '../apresentacao'
   import Markdown from '../componentes/Markdown.svelte'
   import { erro } from '../estado/avisos.svelte'
   import { pedido } from '../estado/pedido.svelte'
@@ -129,7 +129,7 @@
             <h2 class="rotulo">Questões</h2>
             {#each dados.listas as l (l.id)}
               <div class="lista">
-                <span class="nome-lista"><span class="suave codigo">{l.codigo}</span> {l.titulo}</span>
+                <span class="nome-lista"><span class="suave codigo">{codigoQuebravel(l.codigo)}</span> {l.titulo}</span>
                 {#if l.unidade !== dados.unidade}<span class="suave">{nomeUnidade(l.unidade)}</span>{/if}
                 <span class="numeros">
                   {#each [...l.questoes].sort((a, b) => compararNomes(a.rotulo, b.rotulo)) as q (q.id)}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Praticar aberto a partir de uma sessão do plano: a faixa mantém as questões dela à vista, diz quantas faltam e,
   // feitas todas, fecha a sessão com a próxima do plano e o caminho de volta para Hoje.
-  import { dataCurta } from '../apresentacao'
+  import { codigoQuebravel, dataCurta } from '../apresentacao'
 
   type QuestaoDaSessao = { id: number; rotulo: string; lista_codigo: string; estado: string | null; trabalhada: boolean }
   let { codigo, titulo, questoes, selecionada, proxima = null, hrefSair, hrefHoje, onabrir }: {
@@ -34,7 +34,7 @@
   <span class="numeros">
     {#each grupos as g, i (i)}
       <span class="grupo">
-        <span class="suave lista">{g.lista}</span>
+        <span class="suave lista">{codigoQuebravel(g.lista)}</span>
         {#each g.questoes as q (q.id)}
           <button class="numero {q.estado ?? ''}" class:resolvida={q.trabalhada && !q.estado} class:aberta={q.id === selecionada}
             aria-current={q.id === selecionada ? 'true' : undefined}

@@ -1,10 +1,13 @@
 import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { lista, questao } from '../teste-dados'
 import GradeQuestoes from './GradeQuestoes.svelte'
 
 const lista154 = lista(1, '15.4', [questao(11, '7'), questao(12, '8'), questao(13, '9', { linha: 2 })])
+
+// as listas começam fechadas; nos testes de teclado e clique, a 15.4 já foi aberta antes neste navegador
+beforeEach(() => localStorage.setItem('studia.listas.abertas', JSON.stringify(['1'])))
 
 test('teclado: setas navegam e 1/2/3 marcam', async () => {
   const onmarcar = vi.fn()
@@ -35,7 +38,6 @@ test('lista por seção separa linha 1 e linha 2, com placar', () => {
 })
 
 test('cada assunto abre e fecha pela setinha, com as linhas 1 e 2 dentro dele', async () => {
-  localStorage.clear()
   render(GradeQuestoes, { listas: [lista154], marcacoes: {}, selecionada: null, onmarcar: vi.fn(), onselecionar: vi.fn() })
   const assunto = screen.getByRole('button', { name: /Lista 15\.4/ })
   expect(assunto).toHaveAttribute('aria-expanded', 'true')
@@ -44,6 +46,29 @@ test('cada assunto abre e fecha pela setinha, com as linhas 1 e 2 dentro dele', 
   expect(screen.queryByRole('button', { name: /Questão 15\.4 #7/ })).toBeNull()
   expect(screen.queryByText('Reforço')).toBeNull()
   expect(screen.getByText('0/3')).toBeInTheDocument() // o placar continua à vista
+})
+
+test('as listas começam fechadas; a que você abre fica lembrada', async () => {
+  localStorage.clear()
+  const outra = lista(2, '15.5', [questao(21, '1')])
+  const { unmount } = render(GradeQuestoes, { listas: [lista154, outra], marcacoes: {}, selecionada: null, onmarcar: vi.fn(), onselecionar: vi.fn() })
+  expect(screen.getByRole('button', { name: /Lista 15\.4/ })).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('button', { name: /Lista 15\.5/ })).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('button', { name: /Questão/ })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /Lista 15\.5/ }))
+  unmount()
+  render(GradeQuestoes, { listas: [lista154, outra], marcacoes: {}, selecionada: null, onmarcar: vi.fn(), onselecionar: vi.fn() })
+  expect(screen.getByRole('button', { name: /Lista 15\.5/ })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('button', { name: /Lista 15\.4/ })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('a lista da questão aberta aparece aberta, sem ficar lembrada', () => {
+  localStorage.clear()
+  const { unmount } = render(GradeQuestoes, { listas: [lista154], marcacoes: {}, selecionada: 12, onmarcar: vi.fn(), onselecionar: vi.fn() })
+  expect(screen.getByRole('button', { name: /Questão 15\.4 #8/ })).toBeInTheDocument()
+  unmount()
+  render(GradeQuestoes, { listas: [lista154], marcacoes: {}, selecionada: null, onmarcar: vi.fn(), onselecionar: vi.fn() })
+  expect(screen.getByRole('button', { name: /Lista 15\.4/ })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('a questão aberta de fora (endereço, Hoje) é a que o Tab alcança: 2 marca ela, não a primeira', async () => {
