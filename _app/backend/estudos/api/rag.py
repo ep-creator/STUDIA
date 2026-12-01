@@ -188,7 +188,7 @@ def recorte_da_questao(questao_id: int, ctx: Contexto = Depends(contexto_dep)) -
     """A questão recortada do PDF da lista dela (a lista da turma), em PNG: procura o rótulo na página guardada ou, sem
     ela, nas páginas do PDF. 404 quando a lista não tem PDF ou o rótulo não é achado com segurança."""
     q = ctx.con.execute(
-        "SELECT q.rotulo, q.pagina_pdf, q.enunciado_md, f.caminho FROM questao q JOIN lista l ON l.id = q.lista_id "
+        "SELECT q.rotulo, q.pagina_pdf, q.enunciado_md, l.tipo, f.caminho FROM questao q JOIN lista l ON l.id = q.lista_id "
         "LEFT JOIN fonte f ON f.id = l.fonte_id WHERE q.id = ?", (questao_id,),
     ).fetchone()
     if q is None or q["caminho"] is None:
@@ -197,7 +197,10 @@ def recorte_da_questao(questao_id: int, ctx: Contexto = Depends(contexto_dep)) -
     if numero is None:
         raise NaoEncontrado("Rótulo sem número")
     pdf = caminho_seguro(ctx.materia.pasta, q["caminho"])
-    png = recortar_em(pdf, [q["pagina_pdf"]] if q["pagina_pdf"] else None, int(numero.group()), q["enunciado_md"])
+    png = recortar_em(
+        pdf, [q["pagina_pdf"]] if q["pagina_pdf"] else None, int(numero.group()), q["enunciado_md"],
+        modo_prova=(q["tipo"] == "prova"),
+    )
     if png is None:
         raise NaoEncontrado(f"Não deu para recortar a questão {q['rotulo']} no PDF da lista")
     return Response(png, media_type="image/png", headers=_SEM_CACHE)
