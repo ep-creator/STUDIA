@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import asdict
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import JSONResponse
@@ -10,13 +11,12 @@ from pydantic import BaseModel
 from estudos.api.deps import Contexto, contexto_dep
 from estudos.api.respostas import ImportacaoSaida, Ok, ResumoImportacao
 from estudos.erros import ArquivoGrande, DadoInvalido
-from estudos.importacao import pipeline
+from estudos.importacao import formatos, pipeline
 from estudos.modelos import Importacao
 from estudos.repos import importacoes, leituras_ia
 
 router = APIRouter(prefix="/api/materias/{materia_uid}/importacoes", tags=["importação"])
 
-_ASSINATURA_PDF = b"%PDF"
 _BLOCO = 1024 * 1024
 # Chaves que a proposta precisa manter para cada tipo (o restante é livre para edição)
 _ESTRUTURA = {"programa": ("unidades",), "calendario": ("unidades",), "livro": ("secoes",), "lista": ("listas", "modo")}
@@ -39,7 +39,8 @@ def _saida(imp: Importacao, con) -> dict:
 def enviar(arquivo: UploadFile = File(...), ctx: Contexto = Depends(contexto_dep)) -> JSONResponse:
     # Rota síncrona de propósito: ler um livro leva segundos e o FastAPI a executa numa thread, sem travar o servidor
     limite = ctx.settings.limite_upload_mb * _BLOCO
-    temporario = ctx.materia.pasta / ".versoes" / "_upload" / f"{uuid.uuid4().hex}.pdf"
+    nome = arquivo.filename or "arquivo.pdf"
+    temporario = ctx.materia.pasta / ".versoes" / "_upload" / f"{uuid.uuid4().hex}{Path(nome).suffix.lower() or '.pdf'}"
     temporario.parent.mkdir(parents=True, exist_ok=True)
     try:
         tamanho, inicio = 0, b""
@@ -48,12 +49,13 @@ def enviar(arquivo: UploadFile = File(...), ctx: Contexto = Depends(contexto_dep
                 tamanho += len(bloco)
                 if tamanho > limite:
                     raise ArquivoGrande(f"O arquivo passa do limite de {ctx.settings.limite_upload_mb} MB.")
-                inicio = inicio or bloco[:4]
+                inicio = inicio or bloco[:16]
                 destino.write(bloco)
-        if inicio != _ASSINATURA_PDF:
-            raise DadoInvalido("Por enquanto só PDFs podem ser importados.")
+        formato = formatos.detectar(inicio, nome)
+        if formato == "texto":
+            formatos.ler_texto(temporario)   # recusa binário disfarçado de .txt antes de guardar
         antes = {i.id for i in importacoes.listar(ctx.con)}
-        imp = pipeline.receber_arquivo(ctx.con, ctx.materia.pasta, temporario, arquivo.filename or "arquivo.pdf", ctx.settings)
+        imp = pipeline.receber_arquivo(ctx.con, ctx.materia.pasta, temporario, nome, ctx.settings, formato)
     finally:
         temporario.unlink(missing_ok=True)
     imp = pipeline.para_leitura(ctx.con, imp, ctx.settings)  # reenvio de arquivo igual devolve a proposta atual
