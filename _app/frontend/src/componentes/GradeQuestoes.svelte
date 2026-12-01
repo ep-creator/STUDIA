@@ -2,7 +2,8 @@
   import { tick, untrack } from 'svelte'
   import type { ListaComQuestoes, Questao } from '../api/tipos'
   import type { Marca } from '../estado/marcacoes.svelte'
-  import { recolhidos } from '../estado/recolhidos.svelte'
+  import { expansiveis } from '../estado/recolhidos.svelte'
+  import { codigoLongo, codigoQuebravel } from '../apresentacao'
 
   let { listas, marcacoes, selecionada, resolvidas = new Set<number>(), onmarcar, onselecionar }: {
     listas: ListaComQuestoes[]
@@ -16,8 +17,9 @@
   // só teclas de propósito: Backspace apagava a marca de quem só queria voltar
   const TECLAS: Record<string, Marca> = { '1': 'ok', '2': 'err', '3': 'dub', '0': null }
 
-  // cada assunto (lista) abre e fecha pela setinha; as setas do teclado só andam pelos abertos
-  const grupos = recolhidos('studia.listas.fechadas')
+  // cada assunto (lista) abre e fecha pela setinha e começa fechado (só o assunto e o placar à vista); as setas do
+  // teclado só andam pelos abertos
+  const grupos = expansiveis('studia.listas.abertas')
   const todas = $derived(listas.filter((l) => grupos.aberto(String(l.id))).flatMap((l) => l.questoes))
   let focada = $state<number | null>(null)
   // a questão aberta (pelo endereço, por Hoje ou pela busca) passa a ser a da vez no teclado: Tab entra nela, e
@@ -25,9 +27,9 @@
   $effect(() => {
     if (selecionada === null) return
     focada = selecionada
-    // e se a lista dela estava recolhida, ela abre (senão a questão aberta ficaria escondida e fora do teclado)
+    // e a lista dela aparece aberta (senão a questão aberta ficaria escondida e fora do teclado), sem ficar lembrada
     const dela = listas.find((l) => l.questoes.some((q) => q.id === selecionada))
-    if (dela && !untrack(() => grupos.aberto(String(dela.id)))) grupos.alternar(String(dela.id))
+    if (dela) untrack(() => grupos.mostrar(String(dela.id)))
   })
   let botoes = $state<Record<number, HTMLButtonElement | undefined>>({})
 
@@ -85,7 +87,7 @@
       <header>
         <h2><button class="assunto" aria-expanded={aberto} onclick={() => grupos.alternar(String(l.id))}>
           <svg class="seta" class:aberto viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg>
-          <span class="codigo-lista">{l.codigo}</span> <span class="nome-lista">{l.titulo}</span>
+          <span class="codigo-lista" class:longo={codigoLongo(l.codigo)}>{codigoQuebravel(l.codigo)}</span> <span class="nome-lista">{l.titulo}</span>
         </button></h2>
         <span class="placar" title={`${feitas(l)} de ${l.questoes.length} questões feitas (marcadas ou resolvidas por você)`}>{feitas(l)}/{l.questoes.length}</span>
       </header>
@@ -118,17 +120,23 @@
 
 <style>
   .grade { display: grid; gap: 1rem; }
-  header { display: flex; align-items: center; gap: 0.4rem 1rem; flex-wrap: wrap; }
-  .assunto { display: flex; align-items: center; gap: 0.45rem; background: none; border: 0; padding: 0.15rem 0; cursor: pointer; text-align: left; }
+  /* o assunto à esquerda (quebra em quantas linhas precisar) e o placar numa coluna própria à direita, na altura da
+     primeira linha: os números ficam um embaixo do outro, nunca soltos numa linha só deles */
+  header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: first baseline; gap: 1rem; }
+  /* seta · código · nome: o código tem largura mínima para os nomes começarem na mesma coluna (15.4, 15.10, L5) */
+  .assunto { display: grid; grid-template-columns: auto minmax(2.4rem, auto) minmax(0, 1fr); align-items: first baseline; column-gap: 0.45rem;
+    width: 100%; background: none; border: 0; padding: 0.15rem 0; cursor: pointer; text-align: left; }
   .assunto:hover .nome-lista, .assunto:hover .seta { color: var(--destaque-texto); }
   .assunto { font: inherit; color: inherit; }
-  .nome-lista { transition: color var(--transicao); }
-  .seta { width: 0.8rem; height: 0.8rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--suave); transition: transform var(--transicao), color var(--transicao); }
+  .nome-lista { transition: color var(--transicao); text-wrap: balance; overflow-wrap: anywhere; }
+  .seta { width: 0.8rem; height: 0.8rem; flex: none; align-self: start; margin-top: 0.32rem; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--suave); transition: transform var(--transicao), color var(--transicao); }
   .seta.aberto { transform: rotate(90deg); }
   h2 { transition: color var(--transicao); }
-  .placar { font-size: 0.85rem; color: var(--suave); font-variant-numeric: tabular-nums; }
+  .placar { font-size: 0.85rem; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
   h2 { font-size: 1.05rem; margin: 0; }
-  .rotulo { margin: 0.4rem 0 0.2rem; }
+  /* as questões começam na coluna do código, logo depois da seta: ficam visivelmente dentro do assunto */
+  .rotulo, .questoes { margin-left: 1.25rem; }
+  .rotulo { margin-top: 0.4rem; margin-bottom: 0.2rem; }
   /* Número solto: a marca aparece pela cor e por um traço embaixo; a questão aberta fica em negrito */
   .questoes { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-top: 0.3rem; }
   .questao { min-width: 1.6rem; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; color: var(--suave); cursor: pointer; }
@@ -140,6 +148,10 @@
   .questao.selecionada:not(.ok):not(.err):not(.dub) { color: var(--texto); }
   .questao.resolvida:not(.ok):not(.err):not(.dub) { color: var(--texto); border-bottom: 2px dotted var(--suave); }
   .codigo-lista { font-family: var(--fonte-texto); font-size: 0.85rem; color: var(--suave); font-variant-numeric: tabular-nums; }
+  /* código que é nome de arquivo (Geometria_Analitica_Terceira_Lista…): numa linha própria acima do nome, quebrando nos "_",
+     em vez de espremer o nome numa coluna estreita */
+  .codigo-lista.longo { grid-column: 2 / -1; min-width: 0; overflow-wrap: anywhere; }
+  .codigo-lista.longo + .nome-lista { grid-column: 2 / -1; }
   .questao { outline: 2px solid transparent; outline-offset: 2px; }
   /* o contorno transparente acima serve à animação do clique; com foco do teclado ele precisa aparecer, porque 1/2/3/0 gravam na questão focada */
   .questao:focus-visible { outline-color: color-mix(in srgb, var(--destaque) 70%, transparent); }

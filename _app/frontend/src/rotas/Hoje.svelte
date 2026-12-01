@@ -4,7 +4,7 @@
   // os próximos 7 dias e os tópicos com o progresso derivado no motor (spec 2026-11-05-redesenho-hoje-design).
   import { requisitar } from '../api/cliente'
   import type { Hoje, Painel, SecaoVinculada } from '../api/tipos'
-  import { DEFINICAO_ESTADO, dataCurta, dataPorExtenso, nomeUnidade, ordinal } from '../apresentacao'
+  import { DEFINICAO_ESTADO, codigoQuebravel, dataCurta, dataPorExtenso, nomeUnidade, ordinal } from '../apresentacao'
   import PrimeirosPassos from '../componentes/PrimeirosPassos.svelte'
   import { erro } from '../estado/avisos.svelte'
   import { abrirNoPainel } from '../estado/ia.svelte'
@@ -261,7 +261,7 @@
             {#if revisarDaUnidade.length === 0}<p class="suave">Nada para revisar nesta unidade.</p>{/if}
             {#each [...revisarDaUnidade, ...(verOutras ? revisarOutras : [])] as g (g.lista_id)}
               <div class="linha-revisar">
-                <span class="nome"><span class="codigo-lista">{g.lista_codigo}</span> {g.lista_titulo}</span>
+                <span class="nome"><span class="codigo-lista">{codigoQuebravel(g.lista_codigo)}</span> {g.lista_titulo}</span>
                 {#if g.unidade !== dados.unidade}<span class="suave unidade">{nomeUnidade(g.unidade)}</span>{/if}
                 <span class="numeros">
                   {#each g.questoes as q (q.id)}

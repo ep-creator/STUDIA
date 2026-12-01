@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ListaComQuestoes, Sessao } from '../api/tipos'
+  import { codigoQuebravel } from '../apresentacao'
 
   let { sessao, listas = [], onsalvar, oncancelar }: {
     sessao: Partial<Sessao> | null
@@ -35,7 +36,7 @@
       <legend>Questões da sessão <span class="suave">· {escolhidas.length === 1 ? '1 escolhida' : `${escolhidas.length} escolhidas`}</span></legend>
       {#each listas as l (l.id)}
         <div class="lista">
-          <span class="suave codigo">{l.codigo}</span>
+          <span class="suave codigo">{codigoQuebravel(l.codigo)}</span>
           {#each l.questoes as q, i (q.id)}
             {#if i > 0 && q.linha === 2 && l.questoes[i - 1].linha !== 2}<span class="suave reforco">reforço</span>{/if}
             <button type="button" class="num" aria-pressed={escolhidas.includes(q.id)} aria-label={`${l.codigo} #${q.rotulo}`}
@@ -60,7 +61,7 @@
   .questoes { border: 0; padding: 0; margin: 0; display: grid; gap: 0.35rem; font-size: 0.9rem; }
   legend { font-size: 0.85rem; padding: 0; margin-bottom: 0.3rem; }
   .lista { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.5rem; }
-  .codigo { min-width: 3rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .codigo { min-width: 3rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .num { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 2px; min-width: 1.4rem; font: inherit; font-variant-numeric: tabular-nums; color: var(--suave); cursor: pointer; }
   .num:hover { color: var(--texto); }
   .reforco { font-size: 0.78rem; margin: 0 0.2rem 0 0.5rem; }

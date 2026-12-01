@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { diasAte, nomeUnidade, ordinal, rotuloStatus, textoContagem } from './apresentacao'
+import { codigoLongo, codigoQuebravel, diasAte, nomeUnidade, ordinal, rotuloStatus, textoContagem } from './apresentacao'
 
 test('ordinal e unidade', () => {
   expect(ordinal(1)).toBe('1ª')
@@ -125,4 +125,12 @@ test('do trecho do livro, só o exercício pedido (e o enunciado do bloco, se ho
   expect(trechoDoExercicio(trecho, '51')).toBe('51–52 Faça o esboço.\n51. f (x, y) = x²+ 9y²')
   expect(trechoDoExercicio('46. f (x, y)\ncontinua aqui\n47. outra', '46')).toBe('46. f (x, y)\ncontinua aqui')
   expect(trechoDoExercicio('texto sem numeração', '46')).toBe('texto sem numeração')
+})
+
+test('código de lista com nome de arquivo pode quebrar nos "_", e códigos longos são reconhecidos', () => {
+  expect(codigoQuebravel('Geometria_Analitica_Lista')).toBe('Geometria_​Analitica_​Lista')
+  expect(codigoQuebravel('15.10')).toBe('15.10')
+  expect(codigoLongo('15.10')).toBe(false)
+  expect(codigoLongo('L5')).toBe(false)
+  expect(codigoLongo('Geometria_Analitica_Terceira_Lista_de_Exercicios')).toBe(true)
 })
