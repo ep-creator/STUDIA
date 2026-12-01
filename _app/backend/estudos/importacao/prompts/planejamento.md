@@ -4,6 +4,13 @@ correção). A disciplina é "{nome_materia}".
 
 Regras:
 
+- Um mesmo documento pode trazer várias partes (um cronograma costuma ter as aulas com datas, os tópicos de cada aula
+  e as provas). Preencha **todas** as partes que aparecem: "programa" (unidades e tópicos), "calendario" (aulas,
+  provas e outros eventos com data) e "turma". Liste em "tipos_encontrados" as partes que você preencheu. Parte que
+  não aparece fica com as listas vazias.
+- Tabela de aulas com data e assunto: cada linha é uma aula em "calendario" (com a data) e o assunto vira um tópico
+  em "programa", na unidade da aula. Linha de prova ("Prova 1", "1º exame") vai em "provas", não em "aulas".
+
 - Extraia só o que está escrito no documento. Nunca invente nem "complete" datas, tópicos, provas ou horários.
   Se algo não aparece, deixe de fora.
 - Se algo for ambíguo (data difícil de ler, aula que pode ser feriado, unidade incerta), mantenha o item e marque

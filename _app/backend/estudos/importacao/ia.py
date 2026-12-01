@@ -47,23 +47,30 @@ def _objeto(propriedades: dict, obrigatorias: tuple[str, ...] = ()) -> dict:
     return {"type": "OBJECT", "properties": propriedades, "required": list(obrigatorias)}
 
 
+def _parte(propriedades: dict) -> dict:
+    """Uma parte do planejamento com todos os campos obrigatórios (listas vazias quando o documento não tem): com
+    partes opcionais, o Gemini deixava de fora o calendário e o programa e mandava só a turma."""
+    return _objeto(propriedades, tuple(propriedades))
+
+
 _CERTEZA = {"type": "STRING", "enum": ["alta", "baixa"]}
 _EVENTO = {"data": _texto(), "hora_inicio": _texto(True), "hora_fim": _texto(True), "certeza": _CERTEZA}
 
+_ORDEM = ("tipos_encontrados", "programa", "calendario", "turma", "observacoes")
 ESQUEMA = _objeto({
     "tipos_encontrados": _lista({"type": "STRING", "enum": ["programa", "calendario", "turma"]}),
-    "programa": _objeto({"unidades": _lista(_objeto({
+    "programa": _parte({"unidades": _lista(_objeto({
         "numero": _inteiro(), "titulo": _texto(),
         "topicos": _lista(_objeto({"titulo": _texto(), "certeza": _CERTEZA, "subtopicos": _lista(_texto())}, ("titulo",))),
     }, ("numero", "topicos")))}),
-    "calendario": _objeto({
+    "calendario": _parte({
         "aulas": _lista(_objeto({**_EVENTO, "unidade": _inteiro(True), "descricao": _texto()}, ("data",))),
         "provas": _lista(_objeto({**_EVENTO, "unidade": _inteiro()}, ("data", "unidade"))),
         "outros_eventos": _lista(_objeto({
             **_EVENTO, "tipo": {"type": "STRING", "enum": ["segunda_chamada", "exame_final", "extra", "feriado"]},
             "unidade": _inteiro(True), "descricao": _texto()}, ("tipo", "data"))),
     }),
-    "turma": _objeto({
+    "turma": _parte({
         "professor": _texto(True), "email": _texto(True),
         "horarios": _lista(_objeto({"dia": _inteiro(), "inicio": _texto(), "fim": _texto()}, ("dia", "inicio", "fim"))),
         "referencias": _lista(_objeto({"texto": _texto(), "papel": {"type": "STRING", "enum": ["principal", "complementar"]}},
@@ -71,7 +78,7 @@ ESQUEMA = _objeto({
         "criterios": _lista(_texto()),
     }),
     "observacoes": _texto(),
-}, ("observacoes",))
+}, _ORDEM)
 
 
 @dataclass(frozen=True)

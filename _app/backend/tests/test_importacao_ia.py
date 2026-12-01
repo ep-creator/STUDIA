@@ -198,3 +198,12 @@ def test_reprocessar_usa_a_leitura(amb):
     assert imp.tipo == "turma" and imp.proposta["criterios"] == ["Clareza"] and imp.proposta["professor"] == "Ana"
     assert ia.parte_da_leitura(amb.con, imp, "turma")["criterios"] == ["Clareza"]
     assert len(leitor.pedidos) == 1
+
+
+def test_esquema_pede_todas_as_partes():
+    """Com as partes opcionais, o Gemini devolvia só "turma" de um cronograma (avaliação de 2026-12-01)."""
+    from estudos.importacao.ia import ESQUEMA
+    assert set(ESQUEMA["required"]) == {"tipos_encontrados", "programa", "calendario", "turma", "observacoes"}
+    assert "propertyOrdering" not in ESQUEMA   # forçar a ordem (nota por último) piorou o calendário da Área II
+    for parte in ("programa", "calendario", "turma"):
+        assert set(ESQUEMA["properties"][parte]["required"]) == set(ESQUEMA["properties"][parte]["properties"])
