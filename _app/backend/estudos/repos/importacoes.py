@@ -77,3 +77,15 @@ def marcar(con: sqlite3.Connection, importacao_id: int, estado: str) -> None:
         "UPDATE importacao SET estado = ?, confirmada_em = ? WHERE id = ?",
         (estado, _agora() if estado == "confirmada" else None, importacao_id),
     )
+
+
+def pendentes_da_fonte(con: sqlite3.Connection, fonte_id: int) -> list[Importacao]:
+    """Rascunhos ainda em revisão de um arquivo, do mais antigo ao mais novo (um arquivo pode ter irmãos)."""
+    linhas = con.execute(
+        "SELECT * FROM importacao WHERE fonte_id = ? AND estado = 'proposta' ORDER BY id", (fonte_id,))
+    return [_importacao(l) for l in linhas]
+
+
+def vincular_leitura(con: sqlite3.Connection, importacao_id: int, leitura_id: int) -> None:
+    obter(con, importacao_id)
+    con.execute("UPDATE importacao SET leitura_ia_id = ? WHERE id = ?", (leitura_id, importacao_id))

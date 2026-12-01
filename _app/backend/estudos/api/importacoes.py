@@ -12,7 +12,7 @@ from estudos.api.respostas import ImportacaoSaida, Ok, ResumoImportacao
 from estudos.erros import ArquivoGrande, DadoInvalido
 from estudos.importacao import pipeline
 from estudos.modelos import Importacao
-from estudos.repos import importacoes
+from estudos.repos import importacoes, leituras_ia
 
 router = APIRouter(prefix="/api/materias/{materia_uid}/importacoes", tags=["importação"])
 
@@ -26,8 +26,13 @@ class TipoEntrada(BaseModel):
     tipo: str
 
 
-def _saida(imp: Importacao) -> dict:
-    return {**asdict(imp), "pendencias": pipeline.contar_pendencias(imp.proposta)}
+def _saida(imp: Importacao, con) -> dict:
+    saida = {**asdict(imp), "pendencias": pipeline.contar_pendencias(imp.proposta), "leitura_ia": None}
+    if imp.leitura_ia_id is not None:
+        leitura = leituras_ia.obter(con, imp.leitura_ia_id)
+        saida["leitura_ia"] = {"modelo": leitura.modelo, "custo_brl": leitura.custo_brl, "lida_em": leitura.lida_em,
+                               "observacoes": str(leitura.resultado.get("observacoes") or ""), "avisos": leitura.avisos}
+    return saida
 
 
 @router.post("", response_model=ImportacaoSaida)
@@ -52,17 +57,17 @@ def enviar(arquivo: UploadFile = File(...), ctx: Contexto = Depends(contexto_dep
     finally:
         temporario.unlink(missing_ok=True)
     imp = pipeline.para_leitura(ctx.con, imp, ctx.settings)  # reenvio de arquivo igual devolve a proposta atual
-    return JSONResponse(_saida(imp), status_code=200 if imp.id in antes else 201)
+    return JSONResponse(_saida(imp, ctx.con), status_code=200 if imp.id in antes else 201)
 
 
 @router.get("")
 def listar(estado: str | None = None, ctx: Contexto = Depends(contexto_dep)) -> list[ImportacaoSaida]:
-    return [_saida(pipeline.para_leitura(ctx.con, i, ctx.settings)) for i in importacoes.listar(ctx.con, estado)]
+    return [_saida(pipeline.para_leitura(ctx.con, i, ctx.settings), ctx.con) for i in importacoes.listar(ctx.con, estado)]
 
 
 @router.get("/{importacao_id}")
 def obter(importacao_id: int, ctx: Contexto = Depends(contexto_dep)) -> ImportacaoSaida:
-    return _saida(pipeline.para_leitura(ctx.con, importacoes.obter(ctx.con, importacao_id), ctx.settings))
+    return _saida(pipeline.para_leitura(ctx.con, importacoes.obter(ctx.con, importacao_id), ctx.settings), ctx.con)
 
 
 @router.put("/{importacao_id}")
@@ -71,12 +76,12 @@ def editar(importacao_id: int, proposta: dict, ctx: Contexto = Depends(contexto_
     faltando = [c for c in _ESTRUTURA.get(imp.tipo, ()) if c not in proposta]
     if faltando:
         raise DadoInvalido(f"Proposta de '{imp.tipo}' sem: {', '.join(faltando)}")
-    return _saida(pipeline.editar(ctx.con, importacao_id, proposta))
+    return _saida(pipeline.editar(ctx.con, importacao_id, proposta), ctx.con)
 
 
 @router.post("/{importacao_id}/tipo")
 def trocar_tipo(importacao_id: int, corpo: TipoEntrada, ctx: Contexto = Depends(contexto_dep)) -> ImportacaoSaida:
-    return _saida(pipeline.reprocessar(ctx.con, ctx.materia.pasta, importacao_id, corpo.tipo, ctx.settings))
+    return _saida(pipeline.reprocessar(ctx.con, ctx.materia.pasta, importacao_id, corpo.tipo, ctx.settings), ctx.con)
 
 
 @router.post("/{importacao_id}/confirmar")

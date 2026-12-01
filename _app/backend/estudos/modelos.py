@@ -206,6 +206,20 @@ class Importacao:
     proposta: dict
     criada_em: str
     confirmada_em: str | None
+    leitura_ia_id: int | None = None   # a leitura com IA que gerou este rascunho, se houve
+
+
+@dataclass(frozen=True)
+class LeituraIA:
+    id: int
+    fonte_id: int
+    modelo: str
+    tokens_entrada: int
+    tokens_saida: int
+    custo_brl: float
+    resultado: dict
+    avisos: list[str]
+    lida_em: str
 
 
 @dataclass(frozen=True)

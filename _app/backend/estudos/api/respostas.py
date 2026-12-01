@@ -328,6 +328,14 @@ class Desfeito(TypedDict):
     desfeito: GrupoHistorico | None
 
 
+class LeituraIAResumo(TypedDict):
+    modelo: str
+    custo_brl: float
+    lida_em: str
+    observacoes: str      # nota do modelo sobre o documento ("cobre a Área II inteira; mantive só …")
+    avisos: list[str]     # o que a validação descartou ou marcou para conferir
+
+
 class ImportacaoSaida(TypedDict):
     id: int
     fonte_id: int
@@ -337,6 +345,7 @@ class ImportacaoSaida(TypedDict):
     criada_em: str
     confirmada_em: str | None
     pendencias: int
+    leitura_ia: LeituraIAResumo | None
 
 
 class ResumoImportacao(TypedDict):
