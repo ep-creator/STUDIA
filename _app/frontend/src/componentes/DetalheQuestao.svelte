@@ -144,7 +144,7 @@
 <aside class="detalhe" aria-label="Questão selecionada">
   <header class="cabeca">
     <h2>{codigoQuebravel(lista.codigo)} #{questao.rotulo}</h2>
-    <span class="suave">{lista.titulo}{questao.linha === 2 ? ' · reforço' : ''}</span>
+    <span class="suave">{lista.titulo !== lista.codigo ? lista.titulo : ''}{questao.linha === 2 ? `${lista.titulo !== lista.codigo ? ' · ' : ''}reforço` : ''}</span>
     {#if onanterior || onproxima}
       <span class="passos">
         {#if onanterior}<button class="acao-texto" onclick={onanterior}>‹ Anterior</button>{/if}

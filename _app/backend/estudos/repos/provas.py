@@ -143,9 +143,10 @@ def definir_topicos_manual(op: Operacao, questao_id: int, topico_ids: list[int],
         _base.inserir(op, "questao_topico", {
             "questao_id": questao_id, "topico_id": tid, "confianca": 1.0, "origem": "manual",
         })
-    campos: dict = {"fora_ementa": 1 if (fora_ementa and not unicos) else 0}
-    if not unicos and not fora_ementa:
+    campos: dict = {"fora_ementa": 1 if (fora_ementa and not unicos) else 0, "classificacao_origem": "manual"}
+    if not unicos and not fora_ementa:   # limpar tudo devolve a questão à IA
         campos["topicos_classificados_em"] = None
+        campos["classificacao_origem"] = None
     elif q["topicos_classificados_em"] is None:
         campos["topicos_classificados_em"] = datetime.datetime.now().isoformat(timespec="seconds")
     _base.atualizar(op, "questao", {"id": questao_id}, campos)
@@ -165,6 +166,7 @@ def questoes_para_classificar(con: sqlite3.Connection, reclassificar: bool = Fal
         for l in con.execute(
             "SELECT q.id, q.rotulo, q.enunciado_md, l.codigo FROM questao q JOIN lista l ON l.id = q.lista_id "
             f"WHERE l.tipo = 'prova'{filtro} "
+            "AND coalesce(q.classificacao_origem, '') <> 'manual' "
             "AND NOT EXISTS (SELECT 1 FROM questao_topico qt WHERE qt.questao_id = q.id AND qt.origem = 'manual') "
             "ORDER BY coalesce(l.semestre, '') DESC, l.codigo, q.ordem, q.id"
         )
@@ -181,13 +183,15 @@ def aplicar_classificacao_ia(
 ) -> None:
     """Grava os vínculos sugeridos pela IA fora do histórico de desfazer, preservando edições manuais."""
     if con.execute(
-        "SELECT 1 FROM questao_topico WHERE questao_id = ? AND origem = 'manual' LIMIT 1", (questao_id,)
+        "SELECT 1 FROM questao WHERE id = ? AND classificacao_origem = 'manual' UNION ALL "
+        "SELECT 1 FROM questao_topico WHERE questao_id = ? AND origem = 'manual' LIMIT 1", (questao_id, questao_id)
     ).fetchone():
         return
     unicos = list(dict.fromkeys(topico_ids))
     con.execute("DELETE FROM questao_topico WHERE questao_id = ? AND origem = 'agente'", (questao_id,))
     if not unicos and not fora_ementa:
-        con.execute("UPDATE questao SET fora_ementa = 0, topicos_classificados_em = NULL WHERE id = ?", (questao_id,))
+        con.execute("UPDATE questao SET fora_ementa = 0, topicos_classificados_em = NULL, classificacao_origem = NULL "
+                    "WHERE id = ?", (questao_id,))
         return
     for tid in unicos:
         con.execute(
@@ -195,6 +199,6 @@ def aplicar_classificacao_ia(
             (questao_id, tid, confianca),
         )
     con.execute(
-        "UPDATE questao SET fora_ementa = ?, topicos_classificados_em = ? WHERE id = ?",
+        "UPDATE questao SET fora_ementa = ?, topicos_classificados_em = ?, classificacao_origem = 'agente' WHERE id = ?",
         (1 if (fora_ementa and not unicos) else 0, agora, questao_id),
     )

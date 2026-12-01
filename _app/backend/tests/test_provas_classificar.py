@@ -113,15 +113,16 @@ def test_teto_rigido_para_entre_lotes_e_portoes_nao_gastam(con, materia, tmp_pat
     assert classificar.conferir(con, settings_sem_chave).motivo == "sem_chave"
 
     gravar_chave(app_dir, "chave-teste")
-    # Com teto que cabe na estimativa inicial (~R$ 0,25), mas o gasto real do 1º lote ultrapassa antes do 2º lote
+    # Teto que cabe na estimativa inicial, mas o gasto real do 1º lote ultrapassa antes do 2º lote
+    estimado = classificar.estimar(con, carregar_settings(app_dir, materia.pasta.parent)).custo_estimado_brl
     (app_dir / "config.toml").write_text(
-        "[agente]\nteto_mensal_brl = 0.40\nteto_rigido = true\n[provas]\nia_lote = 25\n",
+        f"[agente]\nteto_mensal_brl = {estimado + 0.01:.2f}\nteto_rigido = true\n[provas]\nia_lote = 25\n",
         encoding="utf-8",
     )
     settings_teto = carregar_settings(app_dir, materia.pasta.parent)
     leitor = LeitorFalso(
         [{"classificacoes": [{"questao_id": qid, "topico_ids": [tids[0]], "fora_ementa": False, "confianca": "alta"} for qid in qids[:25]]}],
-        uso=Uso(20000, 5000),  # gasto alto no 1º lote ultrapassa R$ 0,40
+        uso=Uso(200000, 50000),  # gasto real do 1º lote bem acima da estimativa
     )
     res = classificar.classificar_em_lotes(con, settings_teto, leitor, materia_uid=materia.uid)
     assert res.lotes_concluidos == 1
@@ -132,3 +133,17 @@ def test_teto_rigido_para_entre_lotes_e_portoes_nao_gastam(con, materia, tmp_pat
     settings_confirm = carregar_settings(app_dir, materia.pasta.parent)
     assert classificar.conferir(con, settings_confirm, confirmado=False).motivo == "confirmar"
     assert classificar.conferir(con, settings_confirm, confirmado=True) is None
+
+
+def test_estimativa_conta_o_raciocinio_do_modelo(con, materia, tmp_path):
+    """O gemini-4-neon pensa sem teto fixo: na leitura com IA gastou de 4 500 a 6 500 tokens de saída por pedido.
+    Um lote de 25 questões precisa reservar pelo menos ~4 000 tokens de raciocínio além das respostas."""
+    from estudos.agente.custo import custo_brl
+    app_dir = tmp_path / "_app"
+    app_dir.mkdir()
+    settings = carregar_settings(app_dir, materia.pasta.parent)
+    _montar_materia(con, materia.pasta, n_questoes=25)
+    est = classificar.estimar(con, settings)
+    assert est.lotes == 1
+    minimo = custo_brl(settings, settings.provas_ia_modelo, 900 + 25 * 120, 4000 + 25 * 60)
+    assert est.custo_estimado_brl >= minimo

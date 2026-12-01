@@ -264,7 +264,7 @@
             {#if revisarDaUnidade.length === 0}<p class="suave">Nada para revisar nesta unidade.</p>{/if}
             {#each [...revisarDaUnidade, ...(verOutras ? revisarOutras : [])] as g (`${g.lista_id}-${g.unidade ?? 'sem'}`)}
               <div class="linha-revisar">
-                <span class="nome"><span class="codigo-lista">{codigoQuebravel(g.lista_codigo)}</span> {g.lista_titulo}</span>
+                <span class="nome"><span class="codigo-lista">{codigoQuebravel(g.lista_codigo)}</span>{g.lista_titulo !== g.lista_codigo ? ` ${g.lista_titulo}` : ''}</span>
                 {#if g.eh_prova}<span class="suave unidade">prova</span>{/if}
                 {#if g.unidade !== null && g.unidade !== dados.unidade}<span class="suave unidade">{nomeUnidade(g.unidade)}</span>{/if}
                 <span class="numeros">

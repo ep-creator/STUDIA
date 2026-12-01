@@ -167,3 +167,19 @@ def test_58_provas_ga_reais(tmp_path):
         assert pipeline.contar_pendencias(proposta) == 0, f"{pdf.name} tem pendências: {proposta}"
         codigos.append(proposta["codigo"])
     assert len(set(codigos)) == 58
+
+
+@pytest.mark.parametrize("com_caminho", [True, False])
+def test_rodape_boa_avaliacao_e_numero_da_pagina_nao_entram_na_ultima_questao(tmp_path, com_caminho):
+    pdf = _criar_pdf_prova(
+        tmp_path / "EE2 26.1.pdf",
+        texto_topo=["Segundo Exercicio Escolar - Geometria Analitica", "Aluno(a): ____ Turma: ____"],
+        questoes=[
+            (56, 130, "1) Calcule a distancia entre as retas."),
+            (56, 190, "2) Encontre a equacao do plano tangente."),
+            (250, 700, "Boa Avaliacao!"),
+            (300, 760, "1"),
+        ],
+    )
+    extraida = extrair_prova(abrir_pdf(pdf), pdf.name, pdf_path=pdf if com_caminho else None)
+    assert extraida.questoes[-1].enunciado_md == "Encontre a equacao do plano tangente."

@@ -147,3 +147,29 @@ test('link profundo de Hoje abre questão fora do filtro padrão ajustando o fil
   render(ProvasAntigas, { painel: estadoMateria.painel!, questao: 504 })
   expect(await screen.findByRole('heading', { level: 2, name: 'Final 25.2 #2' })).toBeInTheDocument()
 })
+
+test('logo depois de importar (nada classificado) mostra as provas sem tópico, sem "Reclassificar"; ao classificar volta para a unidade', async () => {
+  respostaProvas = dadosProvas()
+  for (const p of respostaProvas.provas) for (const q of p.questoes) Object.assign(q, { topicos: [], fora_ementa: false, classificada: false })
+  respostaProvas.pendentes_classificacao = respostaProvas.total_questoes
+  render(ProvasAntigas, { painel: estadoMateria.painel!, intervalo: 5 })
+
+  expect(await screen.findByText('EE1 26.1')).toBeInTheDocument()
+  expect(screen.getByText('Final 25.2')).toBeInTheDocument()
+  expect((screen.getByLabelText('Filtrar questões por tópico') as HTMLSelectElement).value).toBe('sem')
+  expect(screen.queryByRole('button', { name: 'Reclassificar todas' })).toBeNull()
+
+  await userEvent.click(screen.getByRole('button', { name: /Classificar com IA/ }))
+  respostaProvas = dadosProvas()
+  estadoIA = { ...estadoIA, estado: 'pronto', lote_atual: 1, total_lotes: 1, classificadas: 4, custo_brl: 0.1 }
+  expect(await screen.findByRole('button', { name: 'Reclassificar todas' })).toBeInTheDocument()
+  expect((screen.getByLabelText('Filtrar questões por tópico') as HTMLSelectElement).value).toBe('unidade')
+  expect(screen.queryByText('Final 25.2')).toBeNull()
+})
+
+test('o código da prova não se repete quando o título é igual a ele', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
+  const cabeca = screen.getByRole('heading', { level: 2, name: 'EE1 26.1 #1' }).parentElement!
+  expect(cabeca.textContent).not.toMatch(/#1\s*EE1 26\.1/)
+})

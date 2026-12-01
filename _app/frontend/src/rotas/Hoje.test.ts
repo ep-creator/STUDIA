@@ -195,6 +195,7 @@ test('para revisar com provas antigas: suporta mesma prova em várias unidades e
   expect(revisar).toHaveTextContent('Final 26.1')
   expect(revisar).toHaveTextContent('EE1 23.1')
   expect(revisar).toHaveTextContent('prova')
+  expect(revisar.textContent).not.toMatch(/EE1 23\.1\s*EE1 23\.1/)   // código igual ao título aparece uma vez só
   await userEvent.click(within(revisar).getByRole('button', { name: 'EE1 23.1 #4, errei' }))
   expect(location.hash).toBe('#/m/ab/u/3/listas/802?aba=provas')
 

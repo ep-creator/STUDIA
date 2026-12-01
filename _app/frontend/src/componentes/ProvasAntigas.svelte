@@ -40,6 +40,20 @@
   let selecionada = $state<number | null>(null)
   let menu = $state<HTMLElement>()
 
+  // Recém-importadas (nada classificado ainda): o filtro da unidade viria vazio, então começa em "Sem tópico"
+  // e volta para a unidade quando a classificação terminar (se a pessoa não tiver trocado o filtro nesse meio-tempo).
+  let filtroAutomatico = false
+  function ajustarFiltroInicial(p: ProvasSaida) {
+    const algumaClassificada = p.provas.some((pr) => pr.questoes.some((q) => q.classificada))
+    if (!algumaClassificada && p.total_questoes > 0 && filtro === 'unidade') {
+      filtro = 'sem'
+      filtroAutomatico = true
+    } else if (algumaClassificada && filtroAutomatico) {
+      if (filtro === 'sem') filtro = 'unidade'
+      filtroAutomatico = false
+    }
+  }
+
   let vez = 0
   async function carregarTudo(recarregarEst = true) {
     const u = uid
@@ -50,6 +64,7 @@
         : Promise.resolve(estimativa),
     ])
     if (uid !== u) return
+    untrack(() => ajustarFiltroInicial(p))
     dados = p
     if (est !== null) estimativa = est
   }
@@ -86,6 +101,7 @@
     estadoIA = null
     teto = null
     aviso = ''
+    filtroAutomatico = false
     carregando = true
     Promise.all([
       carregarTudo(true),
@@ -373,7 +389,7 @@
           </section>
         {/each}
       {/if}
-      {#if dados.total_questoes > 0 && !classificando && estimativa?.motivo !== 'sem_topicos'}
+      {#if dados.total_questoes > dados.pendentes_classificacao && !classificando && estimativa?.motivo !== 'sem_topicos'}
         <p class="rodape-lista">
           <button class="acao-texto suave" onclick={() => void iniciarClassificacao(true, false)}>Reclassificar todas</button>
         </p>
@@ -446,7 +462,7 @@
   .erro { color: var(--err); }
   .alerta { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: center; padding: 0.35rem 0; border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio); }
   .filtros { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin-bottom: 0.8rem; }
-  .filtros select { font: inherit; font-size: 0.92rem; color: var(--texto); background: var(--fundo); border: 1px solid var(--fio); border-radius: var(--raio); padding: 0.25rem 0.5rem; }
+  .filtros select { font: inherit; font-size: 0.92rem; color: var(--texto); background: var(--fundo); border: 1px solid var(--fio); border-radius: var(--raio); padding: 0.25rem 0.5rem; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
   .check { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.92rem; color: var(--suave); cursor: pointer; }
   .provas-grade { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 1.5fr); gap: 1.75rem; }
   .coluna { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 0.6rem; }

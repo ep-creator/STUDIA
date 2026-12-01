@@ -21,6 +21,8 @@ CREATE INDEX idx_lista_tipo_semestre ON lista (tipo, semestre DESC);
 
 ALTER TABLE questao ADD COLUMN fora_ementa INTEGER NOT NULL DEFAULT 0 CHECK (fora_ementa IN (0, 1));
 ALTER TABLE questao ADD COLUMN topicos_classificados_em TEXT;
+-- Quem decidiu os tópicos: 'manual' protege da IA mesmo sem vínculo (ex.: fora da ementa marcada à mão).
+ALTER TABLE questao ADD COLUMN classificacao_origem TEXT CHECK (classificacao_origem IN ('agente', 'manual'));
 
 CREATE TABLE questao_topico (
     questao_id INTEGER NOT NULL REFERENCES questao (id) ON DELETE CASCADE,

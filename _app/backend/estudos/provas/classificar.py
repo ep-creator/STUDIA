@@ -17,7 +17,7 @@ from estudos.repos import materia, provas
 _PROMPT = Path(__file__).parent / "prompts" / "classificar_provas.md"
 _TOKENS_SISTEMA = 900
 _TOKENS_POR_QUESTAO_IN = 120
-_TOKENS_SAIDA_BASE = 800
+_TOKENS_SAIDA_BASE = 4000   # raciocínio do gemini-4-neon (sem teto fixo); calibrar com `avaliacao provas-ia`
 _TOKENS_POR_QUESTAO_OUT = 60
 
 ESQUEMA = {

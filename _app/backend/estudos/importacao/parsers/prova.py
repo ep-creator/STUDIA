@@ -23,6 +23,15 @@ _NUMERO_SOLTO = re.compile(r"^\d+$")
 _ITEM = re.compile(r"^[a-z]\)\s|^[a-z]\.\s|^\([a-z]\)\s", re.I)
 _LIMITE_X_Q1 = 290.0   # wrapfigure ao lado da Q1 empurra o início dela até ~265 pt
 _LIMITE_X_RESTO = 150.0
+_DESPEDIDA = re.compile(r"^boa (?:avaliacao|prova|sorte)\b")
+
+
+def _sem_rodape(pagina: int, textos: list[str]) -> list[str]:
+    """Tira da página o "Boa Avaliação!" e o número da página no fim, que grudariam na última questão."""
+    textos = [t for t in textos if not _DESPEDIDA.match(normalizar(t))]
+    if textos and textos[-1] == str(pagina):
+        textos.pop()
+    return textos
 
 
 @dataclass
@@ -78,14 +87,16 @@ def _linhas_ordenadas(doc: DocumentoPdf, pdf_path: Path | None) -> list[tuple[in
                         if texto:
                             brutas.append((round(y0, 1), round(x0, 1), x0, texto))
                 brutas.sort(key=lambda it: (it[0], it[1]))
+                brutas = [b for b in brutas if not _DESPEDIDA.match(normalizar(b[3]))]
+                if brutas and brutas[-1][3] == str(idx):   # número da página no fim
+                    brutas.pop()
                 for _, _, x0, texto in brutas:
                     linhas.append((idx, x0, texto))
         return linhas
     return [
-        (p.indice, 0.0, l.strip())
+        (p.indice, 0.0, l)
         for p in doc.paginas
-        for l in limpar_texto(p.texto).split("\n")
-        if l.strip()
+        for l in _sem_rodape(p.indice, [t.strip() for t in limpar_texto(p.texto).split("\n") if t.strip()])
     ]
 
 
