@@ -43,3 +43,26 @@ def test_linha_de_comando_vence_o_ambiente(tmp_path):
 def test_valor_booleano_invalido_no_ambiente_falha(tmp_path):
     with pytest.raises(ValueError):
         carregar_settings(tmp_path / "_app", ambiente={"STUDIA_TETO_RIGIDO": "talvez"})
+
+
+def test_defaults_da_leitura_ia(tmp_path):
+    s = carregar_settings(tmp_path / "_app", ambiente={})
+    assert (s.importacao_ia_modelo, s.importacao_ia_tempo_limite_s, s.importacao_ia_max_paginas,
+            s.importacao_ia_max_mb) == ("gemini-3.8-flash", 75, 20, 12)
+
+
+def test_leitura_ia_pelo_config_toml(tmp_path):
+    app = tmp_path / "_app"
+    app.mkdir()
+    (app / "config.toml").write_text('[importacao]\nia_modelo = "gemini-4-neon"\nia_max_paginas = 10\n', encoding="utf-8")
+    s = carregar_settings(app, ambiente={})
+    assert s.importacao_ia_modelo == "gemini-4-neon" and s.importacao_ia_max_paginas == 10
+
+
+def test_modelo_sem_preco_recusa(tmp_path):
+    app = tmp_path / "_app"
+    app.mkdir()
+    (app / "config.toml").write_text('[importacao]\nia_modelo = "modelo-x"\n', encoding="utf-8")
+    with pytest.raises(ValueError) as e:
+        carregar_settings(app, ambiente={})
+    assert "modelo-x" in str(e.value) and "[agente.precos]" in str(e.value)
