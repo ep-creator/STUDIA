@@ -770,12 +770,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Estado Da Leitura */
+        get: operations["estado_da_leitura_api_materias__materia_uid__importacoes__importacao_id__ler_com_ia_get"];
         put?: never;
         /**
          * Ler Com Ia
-         * @description Lê o arquivo com a IA e preenche o rascunho (e irmãos). Síncrona: a chamada tem limite de tempo abaixo do da
-         *     Cloudflare. Sem chave ou acima do teto, responde com `motivo` e não gasta nada.
+         * @description Começa a ler o arquivo com a IA e responde na hora (202, `lendo`): a chamada ao modelo leva de 25 s a mais de
+         *     1 min e roda numa thread, fora do limite de 100 s da Cloudflare e do celular que bloqueia a tela. A tela consulta o
+         *     GET. Os portões rápidos (estado, tamanho, chave, teto) respondem aqui mesmo, sem gastar.
          */
         post: operations["ler_com_ia_api_materias__materia_uid__importacoes__importacao_id__ler_com_ia_post"];
         delete?: never;
@@ -1578,6 +1580,16 @@ export interface components {
             trabalhadas: number;
             /** Total */
             total: number;
+        };
+        /** LeituraIAEstado */
+        LeituraIAEstado: {
+            /** Estado */
+            estado: string;
+            resultado: components["schemas"]["LeituraIASaida"] | null;
+            /** Erro */
+            erro: string | null;
+            /** Motivo */
+            motivo: string | null;
         };
         /** LeituraIAResumo */
         LeituraIAResumo: {
@@ -4210,6 +4222,38 @@ export interface operations {
             };
         };
     };
+    estado_da_leitura_api_materias__materia_uid__importacoes__importacao_id__ler_com_ia_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importacao_id: number;
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeituraIAEstado"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ler_com_ia_api_materias__materia_uid__importacoes__importacao_id__ler_com_ia_post: {
         parameters: {
             query?: never;
@@ -4232,7 +4276,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LeituraIASaida"];
+                    "application/json": components["schemas"]["LeituraIAEstado"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeituraIAEstado"];
                 };
             };
             /** @description Conflict */
@@ -4244,20 +4297,6 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Gateway Timeout */
-            504: {
                 headers: {
                     [name: string]: unknown;
                 };

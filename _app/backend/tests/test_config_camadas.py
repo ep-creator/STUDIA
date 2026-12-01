@@ -48,7 +48,7 @@ def test_valor_booleano_invalido_no_ambiente_falha(tmp_path):
 def test_defaults_da_leitura_ia(tmp_path):
     s = carregar_settings(tmp_path / "_app", ambiente={})
     assert (s.importacao_ia_modelo, s.importacao_ia_tempo_limite_s, s.importacao_ia_max_paginas,
-            s.importacao_ia_max_mb) == ("gemini-3.8-flash", 75, 20, 12)
+            s.importacao_ia_max_mb) == ("gemini-3.8-flash", 170, 20, 12)
 
 
 def test_leitura_ia_pelo_config_toml(tmp_path):

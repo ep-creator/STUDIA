@@ -28,6 +28,7 @@ ROTAS_DO_FRONTEND = [
     ("post", "/api/materias/{materia_uid}/topicos"), ("post", "/api/materias/{materia_uid}/sessoes"),
     ("post", "/api/materias/{materia_uid}/formulas"),
     ("post", "/api/materias/{materia_uid}/importacoes/{importacao_id}/ler-com-ia"),
+    ("get", "/api/materias/{materia_uid}/importacoes/{importacao_id}/ler-com-ia"),
     ("get", "/api/materias/{materia_uid}/importacoes/{importacao_id}/estimativa-ia"),
 ]
 _SEM_TIPO = ({}, {"type": "object"}, {"additionalProperties": True, "type": "object"}, {"title": "Response"})

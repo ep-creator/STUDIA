@@ -1,4 +1,7 @@
-"""Rotas ler-com-ia e estimativa-ia: resposta, motivos sem gasto, erros do modelo e a trava por matéria."""
+"""Rotas ler-com-ia (em segundo plano) e estimativa-ia: os portões respondem na hora, a leitura roda numa thread e o
+GET conta como ela está; motivos sem gasto, erros do modelo e a trava por matéria."""
+
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,9 +17,22 @@ CAL = {"calendario": {"aulas": [{"data": "2026-09-01", "unidade": 1, "descricao"
        "observacoes": "ok"}
 
 
+def ler(cliente, base, imp, **corpo):
+    """POST e, se ficou lendo, consulta o GET até terminar (como a tela faz)."""
+    r = cliente.post(f"{base}/{imp}/ler-com-ia", json=corpo)
+    assert r.status_code in (200, 202), r.text
+    estado = r.json()
+    limite = time.monotonic() + 10
+    while estado["estado"] == "lendo" and time.monotonic() < limite:
+        time.sleep(0.02)
+        estado = cliente.get(f"{base}/{imp}/ler-com-ia").json()
+    return estado
+
+
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIA_GEMINI_API_KEY", "chave")
+    monkeypatch.setattr(rotas, "_leituras", {})
     (tmp_path / "_app").mkdir()
     app = create_app(carregar_settings(tmp_path / "_app", tmp_path, ambiente={}))
     cliente = TestClient(app, base_url="http://127.0.0.1:8790")
@@ -35,11 +51,42 @@ def test_ler_com_ia_ok(api):
     app, cliente, nova = api
     _, base, imp = nova("Cálculo 2")
     app.state.leitor_ia = LeitorFalso([CAL])
-    r = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "calendario"})
-    assert r.status_code == 200
-    corpo = r.json()
+    estado = ler(cliente, base, imp, tipo="calendario")
+    assert estado["estado"] == "pronto" and estado["erro"] is None
+    corpo = estado["resultado"]
     assert corpo["motivo"] is None and corpo["custo_brl"] > 0 and corpo["irmas"] == []
     assert corpo["importacao"]["tipo"] == "calendario" and corpo["importacao"]["leitura_ia"]["modelo"] == "gemini-3.8-flash"
+
+
+def test_post_volta_na_hora_e_o_get_conta_que_esta_lendo(api):
+    """A chamada lenta não segura a requisição (Cloudflare corta em 100 s; o celular bloqueia a tela)."""
+    app, cliente, nova = api
+    _, base, imp = nova("Cálculo 2")
+    import threading
+    liberar = threading.Event()
+
+    class Lento(LeitorFalso):
+        def ler_json(self, *a):
+            liberar.wait(5)
+            return super().ler_json(*a)
+
+    app.state.leitor_ia = Lento([CAL])
+    r = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "calendario"})
+    assert r.status_code == 202 and r.json()["estado"] == "lendo"
+    assert cliente.get(f"{base}/{imp}/ler-com-ia").json()["estado"] == "lendo"
+    assert cliente.post(f"{base}/{imp}/ler-com-ia", json={}).status_code == 409   # não lê duas vezes
+    liberar.set()
+    limite = time.monotonic() + 5
+    while cliente.get(f"{base}/{imp}/ler-com-ia").json()["estado"] == "lendo" and time.monotonic() < limite:
+        time.sleep(0.02)
+    assert cliente.get(f"{base}/{imp}/ler-com-ia").json()["estado"] == "pronto"
+
+
+def test_sem_leitura_o_get_diz_nenhuma(api):
+    _, cliente, nova = api
+    _, base, imp = nova("Cálculo 2")
+    assert cliente.get(f"{base}/{imp}/ler-com-ia").json() == {"estado": "nenhuma", "resultado": None, "erro": None,
+                                                              "motivo": None}
 
 
 def test_irmas_com_tipo(api):
@@ -48,30 +95,32 @@ def test_irmas_com_tipo(api):
     prog = {"programa": {"unidades": [{"numero": 1, "titulo": "U1", "topicos": [
         {"titulo": "Vetores", "certeza": "alta", "subtopicos": []}]}]}}
     app.state.leitor_ia = LeitorFalso([{**CAL, **prog}])
-    corpo = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "calendario"}).json()
-    [irma] = corpo["irmas"]
+    [irma] = ler(cliente, base, imp, tipo="calendario")["resultado"]["irmas"]
     assert irma["tipo"] == "programa" and cliente.get(f"{base}/{irma['id']}").json()["tipo"] == "programa"
 
 
-def test_motivos_sem_gasto(api, monkeypatch):
+def test_motivos_sem_gasto_respondem_na_hora(api, monkeypatch):
     app, cliente, nova = api
     _, base, imp = nova("Cálculo 2")
     monkeypatch.delenv("STUDIA_GEMINI_API_KEY")
     app.state.leitor_ia = LeitorFalso([CAL])
-    corpo = cliente.post(f"{base}/{imp}/ler-com-ia", json={}).json()
-    assert corpo["motivo"] == "sem_chave" and corpo["importacao"] is None and app.state.leitor_ia.pedidos == []
+    r = cliente.post(f"{base}/{imp}/ler-com-ia", json={})
+    assert r.status_code == 200
+    corpo = r.json()
+    assert corpo["estado"] == "pronto" and corpo["resultado"]["motivo"] == "sem_chave"
+    assert corpo["resultado"]["importacao"] is None and app.state.leitor_ia.pedidos == []
 
 
-@pytest.mark.parametrize("motivo,status", [("tempo_esgotado", 504), ("indisponivel", 502)])
-def test_erros_do_modelo(api, motivo, status):
+@pytest.mark.parametrize("motivo", ["tempo_esgotado", "indisponivel"])
+def test_erros_do_modelo(api, motivo):
     app, cliente, nova = api
     _, base, imp = nova("Cálculo 2")
     app.state.leitor_ia = LeitorFalso([ErroModelo(motivo, "detalhe")])
-    r = cliente.post(f"{base}/{imp}/ler-com-ia", json={})
-    assert r.status_code == status and r.json()["motivo"] == motivo
+    estado = ler(cliente, base, imp)
+    assert estado["estado"] == "erro" and estado["motivo"] == motivo and estado["erro"] == "detalhe"
 
 
-def test_confirmada_e_grande(api):
+def test_confirmada_e_grande_respondem_na_hora(api):
     app, cliente, nova = api
     _, base, imp = nova("Cálculo 2")
     cliente.post(f"{base}/{imp}/tipo", json={"tipo": "outro"})
@@ -87,7 +136,7 @@ def test_confirmada_e_grande(api):
 def test_ja_lendo(api, monkeypatch):
     app, cliente, nova = api
     uid, base, imp = nova("Cálculo 2")
-    monkeypatch.setattr(rotas, "_lendo", {(uid, imp)})
+    monkeypatch.setattr(rotas, "_leituras", {(uid, imp): {"estado": "lendo"}})
     app.state.leitor_ia = LeitorFalso([CAL])
     r = cliente.post(f"{base}/{imp}/ler-com-ia", json={})
     assert r.status_code == 409 and "já está lendo" in r.json()["erro"]
@@ -98,9 +147,9 @@ def test_mesmo_id_em_duas_materias(api, monkeypatch):
     uid_a, _, imp_a = nova("Cálculo 2")
     _, base_b, imp_b = nova("Geometria Analítica")
     assert imp_a == imp_b == 1
-    monkeypatch.setattr(rotas, "_lendo", {(uid_a, imp_a)})
+    monkeypatch.setattr(rotas, "_leituras", {(uid_a, imp_a): {"estado": "lendo"}})
     app.state.leitor_ia = LeitorFalso([CAL])
-    assert cliente.post(f"{base_b}/{imp_b}/ler-com-ia", json={}).status_code == 200
+    assert ler(cliente, base_b, imp_b)["estado"] == "pronto"
 
 
 def test_estimativa(api, monkeypatch):
@@ -111,3 +160,9 @@ def test_estimativa(api, monkeypatch):
     monkeypatch.delenv("STUDIA_GEMINI_API_KEY")
     r = cliente.get(f"{base}/{imp}/estimativa-ia").json()
     assert r["pode"] is False and r["motivo"] == "sem_chave"
+
+
+def test_tempo_limite_padrao_passa_dos_100_s_da_cloudflare(api):
+    """Em segundo plano o limite da Cloudflare não vale mais: a leitura pode esperar o Gemini lento."""
+    app, _, _ = api
+    assert app.state.settings.importacao_ia_tempo_limite_s >= 150

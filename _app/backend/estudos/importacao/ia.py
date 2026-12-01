@@ -148,22 +148,30 @@ def parte_da_leitura(con, imp: Importacao, tipo: str) -> dict | None:
     return pipeline.parte_da_leitura(con, imp, tipo)
 
 
-def ler_com_ia(con, raiz: Path, importacao_id: int, settings: Settings, cliente: LeitorIA, tipo: str | None = None,
-               confirmado: bool = False, hoje: datetime.date | None = None) -> ResultadoLeitura:
+def conferir(con, raiz: Path, importacao_id: int, settings: Settings, confirmado: bool = False,
+             hoje: datetime.date | None = None) -> ResultadoLeitura | None:
+    """Os portões rápidos, antes de qualquer gasto: estado e tamanho levantam erro; sem chave ou acima do teto devolvem
+    o resultado com `motivo`. None: pode ler."""
     imp = importacoes.obter(con, importacao_id)
     if imp.estado != "proposta":
         raise Conflito(f"A importação {importacao_id} já está '{imp.estado}'.")
     conferir_tamanho(con, raiz, imp, settings)
-    hoje = hoje or datetime.date.today()
-    gasto = Gasto(settings.estado_dir, settings.workspace)
     if not ler_chave(settings.estado_dir):
         return ResultadoLeitura(None, [], 0.0, [], motivo="sem_chave")
-    total = gasto.total_do_mes(hoje)
+    total = Gasto(settings.estado_dir, settings.workspace).total_do_mes(hoje or datetime.date.today())
     if (settings.teto_rigido or not confirmado) and \
             total + estimar(con, raiz, imp, settings).custo_estimado_brl > settings.teto_mensal_brl:
         motivo = "teto_atingido" if settings.teto_rigido else "confirmar"
         return ResultadoLeitura(None, [], 0.0, [], motivo=motivo, total_mes=total, teto=settings.teto_mensal_brl)
+    return None
 
+
+def ler_com_ia(con, raiz: Path, importacao_id: int, settings: Settings, cliente: LeitorIA, tipo: str | None = None,
+               confirmado: bool = False, hoje: datetime.date | None = None) -> ResultadoLeitura:
+    if (parada := conferir(con, raiz, importacao_id, settings, confirmado, hoje)) is not None:
+        return parada
+    imp = importacoes.obter(con, importacao_id)
+    gasto = Gasto(settings.estado_dir, settings.workspace)
     fonte, caminho = _arquivo(con, raiz, imp)
     ctx = _contexto(con, caminho.name)
     uid = materia.obter(con).uid

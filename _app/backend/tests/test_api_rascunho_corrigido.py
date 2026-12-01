@@ -14,6 +14,16 @@ from estudos.repos import fontes, livros
 from pdfs_sinteticos import criar_pdf
 
 
+def _ler(cliente, base, imp, tipo):
+    """A leitura roda em segundo plano: POST e consulta o GET até terminar."""
+    import time
+    estado = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": tipo}).json()
+    while estado["estado"] == "lendo":
+        time.sleep(0.02)
+        estado = cliente.get(f"{base}/{imp}/ler-com-ia").json()
+    return estado["resultado"]["importacao"]["proposta"]
+
+
 def _aula(data, unidade):
     return {"data": data, "unidade": unidade, "descricao": "Aula", "hora_inicio": None, "hora_fim": None, "certeza": "alta"}
 
@@ -37,7 +47,7 @@ def test_calendario_corrigido_confirma_o_corrigido(api):
     app.state.leitor_ia = LeitorFalso([{"calendario": {
         "aulas": [_aula("2026-09-01", 1), _aula("2026-09-03", 1), _aula("2026-09-08", 1), _aula("2026-10-06", 2)],
         "provas": [], "outros_eventos": []}}])
-    proposta = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "calendario"}).json()["importacao"]["proposta"]
+    proposta = _ler(cliente, base, imp, "calendario")
     u1, u2 = proposta["unidades"]
     u1["aulas"][0]["data"] = "2026-09-02"                 # data corrigida
     u2["aulas"].append(u1["aulas"].pop(1))                # aula movida para a 2ª unidade
@@ -59,7 +69,7 @@ def test_renomear_topico_recalcula_as_secoes(api):
             livros.criar_secao(op, f, "1.1", "Coordenadas polares", 2, 2)
     app.state.leitor_ia = LeitorFalso([{"programa": {"unidades": [{"numero": 1, "titulo": "U1", "topicos": [
         {"titulo": "Matrizes", "certeza": "alta", "subtopicos": []}]}]}}])
-    proposta = cliente.post(f"{base}/{imp}/ler-com-ia", json={"tipo": "programa"}).json()["importacao"]["proposta"]
+    proposta = _ler(cliente, base, imp, "programa")
     assert proposta["unidades"][0]["topicos"][0]["secoes"] == []
     proposta["unidades"][0]["topicos"][0]["titulo"] = "Coordenadas polares"
     salvo = cliente.put(f"{base}/{imp}", json=proposta).json()["proposta"]["unidades"][0]["topicos"][0]

@@ -463,6 +463,13 @@ class LeituraIASaida(TypedDict):
     teto: float | None
 
 
+class LeituraIAEstado(TypedDict):
+    estado: str                          # lendo, pronto, erro ou nenhuma (nada lido desde que o motor subiu)
+    resultado: LeituraIASaida | None     # pronto: a leitura (ou o motivo de não ter lido)
+    erro: str | None                     # erro: a mensagem
+    motivo: str | None                   # erro: tempo_esgotado, indisponivel, conflito ou falha
+
+
 class EstimativaIA(TypedDict):
     paginas: int
     custo_estimado_brl: float

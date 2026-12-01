@@ -186,11 +186,16 @@ def avaliar_um(doc: Documento, workspace: Path, leitor: LeitorIA, pasta: Path, a
             r.erro = f"envio recusado: {envio.json().get('erro')}"
             return r
         inicio = time.monotonic()
-        resp = cliente.post(f"{base}/{envio.json()['id']}/ler-com-ia", json={"tipo": doc.tipo})
+        url = f"{base}/{envio.json()['id']}/ler-com-ia"
+        resp = cliente.post(url, json={"tipo": doc.tipo})
+        estado = resp.json()
+        while resp.status_code == 202 and estado.get("estado") == "lendo":   # a leitura roda em segundo plano
+            time.sleep(0.5)
+            estado = cliente.get(url).json()
         r.segundos = round(time.monotonic() - inicio, 1)
-        corpo = resp.json()
-        if resp.status_code != 200 or corpo.get("motivo"):
-            r.erro = f"{resp.status_code}: {corpo.get('erro') or corpo.get('motivo')}"
+        corpo = estado.get("resultado") or {}
+        if estado.get("estado") != "pronto" or corpo.get("motivo"):
+            r.erro = f"{estado.get('motivo') or resp.status_code}: {estado.get('erro') or corpo.get('motivo')}"
             return r
         r.custo_brl = corpo["custo_brl"]
         rascunhos = [corpo["importacao"]] + [cliente.get(f"{base}/{i['id']}").json() for i in corpo["irmas"]]

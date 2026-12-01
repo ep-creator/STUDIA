@@ -63,7 +63,7 @@ class Settings:
     # Leitura de documentos de planejamento com o Gemini ("Ler com IA"): modelo mais barato que o do tutor; o tempo fica
     # abaixo dos 100 s da Cloudflare; o tamanho, abaixo dos 20 MB do pedido inline depois do base64 (4/3)
     importacao_ia_modelo: str = "gemini-3.8-flash"
-    importacao_ia_tempo_limite_s: int = 75
+    importacao_ia_tempo_limite_s: int = 170   # em segundo plano: sem o limite de 100 s da Cloudflare
     importacao_ia_max_paginas: int = 20
     importacao_ia_max_mb: int = 12
     # Inteligência (peça B da Fase 6): tudo desligado até a avaliação mandar ligar

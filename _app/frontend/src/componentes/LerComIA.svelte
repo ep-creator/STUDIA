@@ -1,14 +1,15 @@
 <script lang="ts">
   import { requisitar } from '../api/cliente'
   import { NOME_TIPO, propostaVazia } from '../api/proposta'
-  import type { EstimativaIA, ImportacaoSaida, LeituraIASaida } from '../api/tipos'
+  import type { EstimativaIA, ImportacaoSaida, LeituraIAEstado, LeituraIASaida } from '../api/tipos'
   import { erro } from '../estado/avisos.svelte'
 
-  let { base, imp, onlida, onabrir }: {
+  let { base, imp, onlida, onabrir, intervalo = 2000 }: {
     base: string
     imp: ImportacaoSaida
     onlida: (r: LeituraIASaida) => void
     onabrir: (id: number) => void
+    intervalo?: number   // ms entre as consultas enquanto a IA lê
   } = $props()
 
   // Livros, listas e slides têm leitores próprios; a IA lê planejamento (programa, calendário, turma) ou o que não tem tipo
@@ -20,6 +21,7 @@
   }
 
   const reais = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`
+  const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
   let estimativa = $state<EstimativaIA | null>(null)
   let lendo = $state(false)
@@ -34,17 +36,28 @@
   const leitura = $derived(resultado?.importacao?.leitura_ia ?? imp.leitura_ia)
   const avisosLeitura = $derived([...new Set([...(leitura?.avisos ?? []), ...(resultado?.avisos ?? [])])])
 
-  // Outro arquivo da fila: zera o estado e pede a estimativa dele. Depende só do id (derivado): a tela troca o
-  // rascunho pelo lido com o mesmo id, e isso não pode apagar os irmãos nem pedir a estimativa de novo.
-  const urlEstimativa = $derived(mostra ? `${base}/${imp.id}/estimativa-ia` : null)
+  // A leitura roda no motor em segundo plano (leva de 25 s a mais de 1 min): o POST volta na hora e a tela consulta o
+  // GET. Ao abrir o arquivo, pergunta se já há uma leitura em andamento (página recarregada, celular desbloqueado).
+  // Depende só do id (derivado): a tela troca o rascunho pelo lido com o mesmo id, e isso não pode apagar os irmãos.
+  const urlLeitura = $derived(mostra ? `${base}/${imp.id}/ler-com-ia` : null)
+  let vez = 0   // muda a cada arquivo: a consulta de um arquivo anterior para sozinha
   $effect(() => {
-    const url = urlEstimativa
+    const url = urlLeitura
+    const minha = ++vez
     estimativa = null
     resultado = null
     substituir = false
     teto = null
     aviso = ''
-    if (url) requisitar<EstimativaIA>('GET', url).then((e) => { if (urlEstimativa === url) estimativa = e }, () => {})
+    lendo = false
+    if (!url) return
+    requisitar<EstimativaIA>('GET', url.replace(/ler-com-ia$/, 'estimativa-ia')).then((e) => { if (vez === minha) estimativa = e }, () => {})
+    requisitar<LeituraIAEstado>('GET', url).then((e) => {
+      if (vez !== minha) return
+      if (e.estado === 'lendo') void acompanhar(url, minha)
+      else if (e.estado === 'pronto' && e.resultado?.importacao) resultado = e.resultado   // terminou com a tela fechada
+    }, () => {})
+    return () => { vez++ }
   })
 
   const pode = $derived(estimativa?.pode ?? true)
@@ -55,27 +68,58 @@
     else substituir = true
   }
 
+  function tratar(r: LeituraIASaida) {
+    if (r.motivo === 'confirmar' && r.total_mes !== null && r.teto !== null) teto = { total: r.total_mes, teto: r.teto }
+    else if (r.motivo) aviso = MOTIVO[r.motivo] ?? r.motivo
+    else {
+      resultado = r
+      onlida(r)
+    }
+  }
+
+  function concluir(e: LeituraIAEstado) {
+    lendo = false
+    if (e.estado === 'erro') {
+      aviso = e.motivo === 'tempo_esgotado' ? 'A IA demorou demais para responder. Tente de novo.' : (e.erro ?? 'A leitura com IA falhou.')
+    } else if (e.estado === 'pronto' && e.resultado) {
+      tratar(e.resultado)
+    }
+  }
+
+  async function acompanhar(url: string, minha: number) {
+    lendo = true
+    try {
+      for (;;) {
+        await esperar(intervalo)
+        if (vez !== minha) return
+        const e = await requisitar<LeituraIAEstado>('GET', url)
+        if (vez !== minha) return
+        if (e.estado !== 'lendo') return concluir(e)
+      }
+    } catch (e) {
+      if (vez === minha) {
+        lendo = false
+        erro(e)
+      }
+    }
+  }
+
   async function ler(confirmado: boolean) {
-    if (lendo) return
-    const id = imp.id
+    const url = urlLeitura
+    if (lendo || !url) return
+    const minha = vez
     substituir = false
     teto = null
     aviso = ''
     lendo = true
     try {
-      const r = await requisitar<LeituraIASaida>('POST', `${base}/${id}/ler-com-ia`, {
-        tipo: imp.tipo === 'outro' ? null : imp.tipo, confirmado,
-      })
-      if (r.motivo === 'confirmar' && r.total_mes !== null && r.teto !== null) teto = { total: r.total_mes, teto: r.teto }
-      else if (r.motivo) aviso = MOTIVO[r.motivo] ?? r.motivo
-      else {
-        resultado = r
-        onlida(r)
-      }
+      const e = await requisitar<LeituraIAEstado>('POST', url, { tipo: imp.tipo === 'outro' ? null : imp.tipo, confirmado })
+      if (vez !== minha) return
+      if (e.estado === 'lendo') await acompanhar(url, minha)
+      else concluir(e)
     } catch (e) {
-      erro(e)
-    } finally {
       lendo = false
+      erro(e)
     }
   }
 </script>

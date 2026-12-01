@@ -1,6 +1,7 @@
 """Rotas de importação: upload → proposta revisável → edição/troca de tipo → confirmar ou descartar."""
 
 import datetime
+import logging
 import threading
 import uuid
 from dataclasses import asdict
@@ -11,14 +12,16 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from estudos.api.deps import Contexto, contexto_dep
+from estudos.db.conexao import conectar
 from estudos.agente.gasto import Gasto
 from estudos.agente.modelo import ErroModelo, GeminiLeitor, LeitorIA
 from estudos.agente.segredos import ler_chave
-from estudos.api.respostas import EstimativaIA, ImportacaoSaida, LeituraIASaida, Ok, ResumoImportacao
+from estudos.api.respostas import EstimativaIA, ImportacaoSaida, LeituraIAEstado, Ok, ResumoImportacao
 from estudos.erros import ArquivoGrande, Conflito, DadoInvalido
 from estudos.importacao import formatos, ia, pipeline
 from estudos.modelos import Importacao
 from estudos.repos import importacoes, leituras_ia
+from estudos.workspace import ARQUIVO_DB
 
 router = APIRouter(prefix="/api/materias/{materia_uid}/importacoes", tags=["importação"])
 
@@ -105,8 +108,11 @@ def descartar(importacao_id: int, ctx: Contexto = Depends(contexto_dep)) -> Ok:
 
 # ---- leitura com IA -------------------------------------------------------------------------------------------------
 
-_lendo: set[tuple[str, int]] = set()   # (matéria, importação) lendo agora: os ids se repetem entre matérias
+# (matéria, importação) → como está a leitura: os ids se repetem entre matérias. Some quando o motor reinicia; a
+# leitura que terminou já está no rascunho (`leitura_ia`), então a tela só perde o andamento de uma que estava no meio.
+_leituras: dict[tuple[str, int], dict] = {}
 _trava_leitura = threading.Lock()
+_log = logging.getLogger(__name__)
 
 
 class LerComIAEntrada(BaseModel):
@@ -122,28 +128,58 @@ def _leitor(request: Request, settings) -> LeitorIA:
                         settings.importacao_ia_tempo_limite_s)
 
 
-@router.post("/{importacao_id}/ler-com-ia", responses={409: {}, 422: {}, 502: {}, 504: {}})
+def _estado(estado: str, resultado: dict | None = None, erro: str | None = None, motivo: str | None = None) -> dict:
+    return {"estado": estado, "resultado": resultado, "erro": erro, "motivo": motivo}
+
+
+def _resultado(r: ia.ResultadoLeitura, con) -> dict:
+    irmas = [{"id": i, "tipo": importacoes.obter(con, i).tipo} for i in r.irmas]
+    return {"importacao": _saida(r.importacao, con) if r.importacao else None, "irmas": irmas,
+            "custo_brl": r.custo_brl, "avisos": r.avisos, "motivo": r.motivo, "total_mes": r.total_mes, "teto": r.teto}
+
+
+def _ler_em_segundo_plano(chave: tuple[str, int], banco: Path, raiz: Path, importacao_id: int, settings,
+                          leitor: LeitorIA, tipo: str | None, confirmado: bool) -> None:
+    con = conectar(banco)   # a conexão da requisição fecha quando ela responde
+    try:
+        fim = _estado("pronto", _resultado(ia.ler_com_ia(con, raiz, importacao_id, settings, leitor, tipo, confirmado), con))
+    except ErroModelo as e:
+        fim = _estado("erro", erro=e.detalhe or e.motivo, motivo=e.motivo)
+    except DadoInvalido as e:   # confirmada ou descartada noutra aba durante a leitura
+        fim = _estado("erro", erro=str(e), motivo="conflito")
+    except Exception:
+        _log.exception("leitura com IA da importação %s falhou", importacao_id)
+        fim = _estado("erro", erro="A leitura com IA falhou por um erro inesperado.", motivo="falha")
+    finally:
+        con.close()
+    with _trava_leitura:
+        _leituras[chave] = fim
+
+
+@router.post("/{importacao_id}/ler-com-ia", responses={202: {"model": LeituraIAEstado}, 409: {}, 422: {}})
 def ler_com_ia(importacao_id: int, corpo: LerComIAEntrada, request: Request,
-               ctx: Contexto = Depends(contexto_dep)) -> LeituraIASaida:
-    """Lê o arquivo com a IA e preenche o rascunho (e irmãos). Síncrona: a chamada tem limite de tempo abaixo do da
-    Cloudflare. Sem chave ou acima do teto, responde com `motivo` e não gasta nada."""
+               ctx: Contexto = Depends(contexto_dep)) -> LeituraIAEstado:
+    """Começa a ler o arquivo com a IA e responde na hora (202, `lendo`): a chamada ao modelo leva de 25 s a mais de
+    1 min e roda numa thread, fora do limite de 100 s da Cloudflare e do celular que bloqueia a tela. A tela consulta o
+    GET. Os portões rápidos (estado, tamanho, chave, teto) respondem aqui mesmo, sem gastar."""
     chave = (ctx.materia.uid, importacao_id)
     with _trava_leitura:
-        if chave in _lendo:
+        if _leituras.get(chave, {}).get("estado") == "lendo":
             raise Conflito("Esta importação já está lendo com a IA; espere terminar.")
-        _lendo.add(chave)
-    try:
-        r = ia.ler_com_ia(ctx.con, ctx.materia.pasta, importacao_id, ctx.settings, _leitor(request, ctx.settings),
-                          corpo.tipo, corpo.confirmado)
-    except ErroModelo as e:
-        return JSONResponse({"erro": e.detalhe or e.motivo, "motivo": e.motivo},
-                            status_code=504 if e.motivo == "tempo_esgotado" else 502)
-    finally:
-        with _trava_leitura:
-            _lendo.discard(chave)
-    irmas = [{"id": i, "tipo": importacoes.obter(ctx.con, i).tipo} for i in r.irmas]
-    return {"importacao": _saida(r.importacao, ctx.con) if r.importacao else None, "irmas": irmas,
-            "custo_brl": r.custo_brl, "avisos": r.avisos, "motivo": r.motivo, "total_mes": r.total_mes, "teto": r.teto}
+        parada = ia.conferir(ctx.con, ctx.materia.pasta, importacao_id, ctx.settings, corpo.confirmado)
+        if parada is not None:
+            return _estado("pronto", _resultado(parada, ctx.con))
+        _leituras[chave] = _estado("lendo")
+    threading.Thread(target=_ler_em_segundo_plano, name=f"leitura-ia-{importacao_id}", daemon=True, args=(
+        chave, ctx.materia.pasta / ARQUIVO_DB, ctx.materia.pasta, importacao_id, ctx.settings,
+        _leitor(request, ctx.settings), corpo.tipo, corpo.confirmado)).start()
+    return JSONResponse(_estado("lendo"), status_code=202)
+
+
+@router.get("/{importacao_id}/ler-com-ia")
+def estado_da_leitura(importacao_id: int, ctx: Contexto = Depends(contexto_dep)) -> LeituraIAEstado:
+    with _trava_leitura:
+        return _leituras.get((ctx.materia.uid, importacao_id)) or _estado("nenhuma")
 
 
 @router.get("/{importacao_id}/estimativa-ia")

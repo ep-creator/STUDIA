@@ -50,6 +50,8 @@ Como funciona:
 - Ao lado do botão aparece a **estimativa** (ex.: *≈ R$ 0,04 · 4 páginas*). O custo entra no total do mês, junto com o
   assistente, e respeita o mesmo **teto mensal**. Arquivos acima de 20 páginas ou 12 MB não vão para a IA.
 - Se o rascunho já tinha algo, o app pergunta antes de **substituir**.
+- A leitura leva de 25 s a 1 min e roda no servidor: dá para recarregar a página ou bloquear o celular, e ao voltar
+  para o arquivo o app continua mostrando o andamento.
 - Um mesmo arquivo pode trazer mais de uma coisa (o calendário e o programa, por exemplo): a IA cria um rascunho para
   cada uma, e eles aparecem na fila com o tipo ao lado do nome.
 - O rascunho mostra **lido pela IA**, o modelo e o custo, a observação da IA e os avisos (ex.: *1 data fora do

@@ -22,7 +22,7 @@ limite_upload_mb = 95
 # Leitura com IA dos documentos de planejamento (botão "Ler com IA" na revisão da importação).
 # O modelo precisa ter preço em [agente.precos]. Tempo abaixo dos 100 s da Cloudflare; tamanho abaixo do limite do Gemini.
 # ia_modelo = "gemini-3.8-flash"
-# ia_tempo_limite_s = 75
+# ia_tempo_limite_s = 170
 # ia_max_paginas = 20
 # ia_max_mb = 12
 
