@@ -67,9 +67,9 @@ class Settings:
     importacao_ia_tempo_limite_s: int = 170   # em segundo plano: sem o limite de 100 s da Cloudflare
     importacao_ia_max_paginas: int = 20
     importacao_ia_max_mb: int = 12
-    provas_ia_modelo: str = "gemini-4-neon"
+    provas_ia_modelo: str = "gemini-3.8-flash"   # empatou com o neon a 1/5 do custo (avaliação 2026-12-01)
     provas_ia_lote: int = 25
-    provas_ia_tempo_limite_s: int = 120
+    provas_ia_tempo_limite_s: int = 170   # roda em segundo plano; o flash levou 66 s num lote de 24
     # Inteligência (peça B da Fase 6): tudo desligado até a avaliação mandar ligar
     embeddings: bool = False
     modelo: str = "intfloat/multilingual-e5-small"

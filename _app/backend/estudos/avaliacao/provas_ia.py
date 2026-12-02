@@ -1,5 +1,6 @@
 """Avaliação manual (`python -m estudos.avaliacao provas-ia`) comparando modelos na classificação de provas."""
 
+import dataclasses
 import time
 import tomllib
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ class ResultadoModelo:
     falso_positivo_ementa: int
     custo_brl: float
     segundos: float
+    estimado_brl: float = 0.0   # o que o app teria mostrado antes, no preço deste modelo
 
     @property
     def recall_topico(self) -> float:
@@ -82,7 +84,7 @@ def avaliar_modelo(casos: list[CasoProva], lista_topicos: list[TopicoGabarito], 
     estado.mkdir(parents=True, exist_ok=True)
     gravar_chave(estado, "chave-eval")
     raiz_app = app_dir or Path(__file__).resolve().parents[3]
-    settings = carregar_settings(raiz_app, ws, estado)
+    settings = dataclasses.replace(carregar_settings(raiz_app, ws, estado), provas_ia_modelo=leitor.nome)
 
     ref = criar_materia(ws, "Geometria Analítica")
     con = conectar(ref.pasta / ARQUIVO_DB)
@@ -107,6 +109,7 @@ def avaliar_modelo(casos: list[CasoProva], lista_topicos: list[TopicoGabarito], 
                 for c in grupo:
                     mapa_q.append((ids[c.rotulo], c))
 
+        estimado = classificar.estimar(con, settings).custo_estimado_brl
         t0 = time.monotonic()
         res = classificar.classificar_em_lotes(con, settings, leitor, materia_uid=ref.uid, confirmado=True)
         dt = round(time.monotonic() - t0, 2)
@@ -128,7 +131,7 @@ def avaliar_modelo(casos: list[CasoProva], lista_topicos: list[TopicoGabarito], 
         return ResultadoModelo(
             modelo=leitor.nome, na_ementa_ok=na_ok, na_ementa_total=na_tot,
             fora_ementa_ok=fe_ok, fora_ementa_total=fe_tot,
-            falso_positivo_ementa=fp, custo_brl=res.custo_brl, segundos=dt,
+            falso_positivo_ementa=fp, custo_brl=res.custo_brl, segundos=dt, estimado_brl=estimado,
         )
     finally:
         con.close()
@@ -136,8 +139,8 @@ def avaliar_modelo(casos: list[CasoProva], lista_topicos: list[TopicoGabarito], 
 
 def tabela_provas(resultados: list[ResultadoModelo]) -> str:
     linhas = [
-        "| Modelo | Acerto na ementa | Fora da ementa | Falso vínculo | Custo (R$) | Tempo (s) |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Modelo | Acerto na ementa | Fora da ementa | Falso vínculo | Custo (R$) | Estimado (R$) | Tempo (s) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for r in resultados:
         pct_na = f"{round(r.recall_topico * 100)}%"
@@ -145,6 +148,6 @@ def tabela_provas(resultados: list[ResultadoModelo]) -> str:
         custo = f"{r.custo_brl:.2f}".replace(".", ",")
         linhas.append(
             f"| `{r.modelo}` | {r.na_ementa_ok}/{r.na_ementa_total} ({pct_na}) | "
-            f"{r.fora_ementa_ok}/{r.fora_ementa_total} ({pct_fe}) | {r.falso_positivo_ementa} | R$ {custo} | {r.segundos:.1f} |"
+            f"{r.fora_ementa_ok}/{r.fora_ementa_total} ({pct_fe}) | {r.falso_positivo_ementa} | R$ {custo} | R$ {f"{r.estimado_brl:.2f}".replace(".", ",")} | {r.segundos:.1f} |"
         )
     return "\n".join(linhas)

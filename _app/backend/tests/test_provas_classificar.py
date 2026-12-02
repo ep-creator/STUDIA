@@ -147,3 +147,12 @@ def test_estimativa_conta_o_raciocinio_do_modelo(con, materia, tmp_path):
     assert est.lotes == 1
     minimo = custo_brl(settings, settings.provas_ia_modelo, 900 + 25 * 120, 4000 + 25 * 60)
     assert est.custo_estimado_brl >= minimo
+
+
+def test_padrao_e_o_flash_com_folga_de_tempo(tmp_path):
+    """Avaliação de 2026-12-01 (24 questões de GA): flash e neon acertaram 23/23 + 1/1; o flash custou 1/5 e levou 66 s
+    por lote — por isso o padrão é o flash, com o mesmo limite folgado da leitura com IA."""
+    (tmp_path / "_app").mkdir()
+    s = carregar_settings(tmp_path / "_app", tmp_path)
+    assert s.provas_ia_modelo == "gemini-3.8-flash"
+    assert s.provas_ia_tempo_limite_s >= 150

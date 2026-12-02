@@ -62,6 +62,6 @@ tempo_limite_s = 60
 
 # [provas]
 # Classificação automática de questões de provas antigas contra os tópicos atuais da matéria.
-# ia_modelo = "gemini-4-neon"
+# ia_modelo = "gemini-3.8-flash"   # empatou com o gemini-4-neon na avaliação de 2026-12-01, a 1/5 do custo
 # ia_lote = 25
-# ia_tempo_limite_s = 120
+# ia_tempo_limite_s = 170

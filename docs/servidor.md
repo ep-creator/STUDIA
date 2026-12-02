@@ -261,9 +261,10 @@ Never edit a `materia.db` by hand.
 ### Past-Exam AI tagging settings (`[provas]`)
 
 In `_app/config.toml` (or `<estado_dir>/config.toml`):
-- `ia_modelo` (default `"gemini-4-neon"` — must have pricing in `[agente.precos]`)
+- `ia_modelo` (default `"gemini-3.8-flash"` — must have pricing in `[agente.precos]`). In the 2026-12-01 evaluation
+  (`docs/avaliacoes/2026-12-01-provas-ia.md`) Flash matched `gemini-4-neon` on all 24 GA questions at a fifth of the cost.
 - `ia_lote` (default `25` questions per text-only request)
-- `ia_tempo_limite_s` (default `120` seconds per batch)
+- `ia_tempo_limite_s` (default `170` seconds per batch; Flash took 66 s for 24 questions)
 
 ### Backups
 

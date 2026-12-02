@@ -34,3 +34,14 @@ def test_avaliar_modelo_calcula_recall_e_fora_ementa(tmp_path):
     md = tabela_provas([r])
     assert "gemini-3.8-flash" in md
     assert "100%" in md
+
+
+def test_avaliacao_mostra_a_estimativa_do_app_ao_lado_do_custo_real(tmp_path):
+    """A rodada paga serve também para calibrar a estimativa: a tabela mostra as duas, no preço do modelo avaliado."""
+    topicos = [TopicoGabarito(1, "Planos e retas")]
+    casos = [CasoProva("EE2 26.1", "1", "Ache o plano tangente.", aceitos=("Planos",), fora_ementa=False)]
+    leitor = LeitorFalso([{"classificacoes": [{"questao_id": 1, "topico_ids": [1], "fora_ementa": False, "confianca": "alta"}]}],
+                         uso=Uso(1200, 300), nome="gemini-3.8-flash")
+    r = avaliar_modelo(casos, topicos, leitor, tmp_path)
+    assert r.estimado_brl > 0
+    assert "Estimado (R$)" in tabela_provas([r])
