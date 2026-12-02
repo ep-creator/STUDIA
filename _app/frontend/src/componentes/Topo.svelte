@@ -6,8 +6,9 @@
   import { busca } from '../estado/busca.svelte'
 
   // comUnidades: Adicionar material e Histórico são da matéria toda (sem as abas 1ª 2ª 3ª)
-  let { painel, area, hoje = new Date(), comUnidades = true, onmenu, acoes }: {
-    painel: Painel; area: Area; hoje?: Date; comUnidades?: boolean; onmenu?: () => void; acoes?: Snippet
+  // aba: em Praticar, trocar de unidade mantém a aba aberta (Listas ou Provas antigas)
+  let { painel, area, aba = null, hoje = new Date(), comUnidades = true, onmenu, acoes }: {
+    painel: Painel; area: Area; aba?: 'listas' | 'provas' | null; hoje?: Date; comUnidades?: boolean; onmenu?: () => void; acoes?: Snippet
   } = $props()
 
   const unidade = $derived(painel.unidades.find((u) => u.numero === painel.unidade) ?? null)
@@ -26,7 +27,7 @@
   <nav class="unidades" aria-label="Unidades">
     {#each painel.unidades as u (u.id)}
       <a
-        href={montarHash({ tela: 'materia', uid: painel.materia.uid, unidade: u.numero, area })}
+        href={montarHash({ tela: 'materia', uid: painel.materia.uid, unidade: u.numero, area, ...(area === 'listas' && aba === 'provas' ? { aba } : {}) })}
         class:ativa={u.numero === painel.unidade}
         aria-current={u.numero === painel.unidade ? 'true' : undefined}
       >{ordinal(u.numero)}</a>

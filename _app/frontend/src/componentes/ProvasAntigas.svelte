@@ -1,4 +1,8 @@
 <script lang="ts">
+  // Praticar → Provas antigas. Antes de uma prova a pergunta é "o que eu faço agora?": a tela abre num bloco de
+  // começo (quantas questões desta unidade, quantas feitas, quantas para revisar e o botão para a próxima), com o
+  // índice das provas ao lado, da mais recente para a mais antiga. O filtro é de estudo (unidade/tópico e situação);
+  // "sem tópico" e "fora da ementa" são arrumação e ficam no pé da lista.
   import { untrack } from 'svelte'
   import { requisitar } from '../api/cliente'
   import type {
@@ -27,32 +31,38 @@
     sem_chave: 'Configure a chave do Gemini',
     teto_atingido: 'O teto do mês foi atingido',
   }
+  // títulos do programa vêm do PDF com "R^2"; na tela, o expoente de verdade
+  const legivel = (t: string) => t.replace(/\^2\b/g, '²').replace(/\^3\b/g, '³').replace(/\^n\b/g, 'ⁿ')
 
   let dados = $state<ProvasSaida | null>(null)
   let estimativa = $state<EstimativaProvasSaida | null>(null)
   let estadoIA = $state<ClassificacaoProvasEstado | null>(null)
   let teto = $state<{ total: number; teto: number; reclassificar: boolean } | null>(null)
+  let pedidoReclassificar = $state<EstimativaProvasSaida | null>(null)
   let aviso = $state('')
   let carregando = $state(true)
 
-  // Só 2 controles no filtro: escopo de tópico/unidade + "Só não feitas"
-  let filtro = $state<string>('unidade')
-  let soNaoFeitas = $state(false)
+  // O que estudar: a unidade (ou um tópico dela) ou todas; e a situação. "sem"/"fora" só pelo pé da lista.
+  type Escopo = 'unidade' | 'todas' | 'sem' | 'fora'
+  type Situacao = 'todas' | 'naoFeitas' | 'revisar'
+  let escopo = $state<Escopo>('unidade')
+  let topico = $state<number | null>(null)
+  let situacao = $state<Situacao>('todas')
   let selecionada = $state<number | null>(null)
   let menu = $state<HTMLElement>()
   let editandoTopicos = $state(false)
 
-  // Recém-importadas (nada classificado ainda): o filtro da unidade viria vazio, então começa em "Sem tópico"
-  // e volta para a unidade quando a classificação terminar (se a pessoa não tiver trocado o filtro nesse meio-tempo).
-  let filtroAutomatico = false
-  function ajustarFiltroInicial(p: ProvasSaida) {
+  // Recém-importadas (nada classificado ainda): a unidade viria vazia, então começa em "sem tópico" e volta para a
+  // unidade quando a classificação terminar (se a pessoa não tiver trocado nesse meio-tempo).
+  let escopoAutomatico = false
+  function ajustarEscopoInicial(p: ProvasSaida) {
     const algumaClassificada = p.provas.some((pr) => pr.questoes.some((q) => q.classificada))
-    if (!algumaClassificada && p.total_questoes > 0 && filtro === 'unidade') {
-      filtro = 'sem'
-      filtroAutomatico = true
-    } else if (algumaClassificada && filtroAutomatico) {
-      if (filtro === 'sem') filtro = 'unidade'
-      filtroAutomatico = false
+    if (!algumaClassificada && p.total_questoes > 0 && escopo === 'unidade') {
+      escopo = 'sem'
+      escopoAutomatico = true
+    } else if (algumaClassificada && escopoAutomatico) {
+      if (escopo === 'sem') escopo = 'unidade'
+      escopoAutomatico = false
     }
   }
 
@@ -66,7 +76,7 @@
         : Promise.resolve(estimativa),
     ])
     if (uid !== u) return
-    untrack(() => ajustarFiltroInicial(p))
+    untrack(() => ajustarEscopoInicial(p))
     dados = p
     if (est !== null) estimativa = est
   }
@@ -102,8 +112,9 @@
     estimativa = null
     estadoIA = null
     teto = null
+    pedidoReclassificar = null
     aviso = ''
-    filtroAutomatico = false
+    escopoAutomatico = false
     carregando = true
     Promise.all([
       carregarTudo(true),
@@ -118,10 +129,10 @@
     return () => { vez++ }
   })
 
-  // Trocar de unidade no topo redefine o filtro de tópico específico se ele era da outra unidade
+  // Trocar de unidade no topo desfaz o tópico escolhido (era da outra unidade)
   $effect(() => {
     void unidade
-    if (untrack(() => filtro.startsWith('t:'))) filtro = 'unidade'
+    untrack(() => { topico = null })
   })
 
   const classificando = $derived(estadoIA?.estado === 'classificando')
@@ -130,6 +141,7 @@
     if (classificando) return
     const minha = vez
     teto = null
+    pedidoReclassificar = null
     aviso = ''
     try {
       const e = await requisitar<ClassificacaoProvasEstado>(
@@ -149,6 +161,17 @@
     }
   }
 
+  // reclassificar mexe em todas as questões e custa: primeiro mostra quantas e quanto, numa linha, e só depois faz
+  async function pedirReclassificar() {
+    try {
+      pedidoReclassificar = await requisitar<EstimativaProvasSaida>(
+        'GET', `/api/materias/${encodeURIComponent(uid)}/provas/classificacao/estimativa?reclassificar=true`,
+      )
+    } catch (e) {
+      erro(e)
+    }
+  }
+
   const resolucoesPorQuestao = $derived.by(() => {
     const mapa = new Map<number, Documento>()
     for (const d of Object.values(dados?.resolucoes ?? {})) mapa.set(d.questao_id as number, d)
@@ -161,39 +184,35 @@
   const resolvidas = $derived(new Set(
     [...resolucoesPorQuestao.values()].filter((d) => d.origem !== 'agente' && d.questao_id !== null).map((d) => d.questao_id as number),
   ))
-  const trabalhada = (id: number) => !!painel.marcacoes[String(id)] || resolvidas.has(id)
+  const marcaQ = (id: number) => (painel.marcacoes[String(id)] as Marca) ?? null
+  const trabalhada = (id: number) => !!marcaQ(id) || resolvidas.has(id)
+  const paraRevisar = (id: number) => marcaQ(id) === 'err' || marcaQ(id) === 'dub'
 
-  function combina(q: QuestaoProvaSaida): boolean {
-    if (soNaoFeitas && trabalhada(q.id)) return false
-    if (filtro === 'todas') return !q.fora_ementa && q.topicos.length > 0
-    if (filtro === 'sem') return !q.fora_ementa && q.topicos.length === 0
-    if (filtro === 'fora') return q.fora_ementa
-    if (filtro.startsWith('t:')) {
-      const tid = Number(filtro.slice(2))
-      return q.topicos.some((t) => t.id === tid)
-    }
-    // padrão 'unidade': questões com pelo menos um tópico da unidade ativa
+  function noEscopo(q: QuestaoProvaSaida): boolean {
+    if (escopo === 'todas') return !q.fora_ementa && q.topicos.length > 0 && (topico === null || q.topicos.some((t) => t.id === topico))
+    if (escopo === 'sem') return !q.fora_ementa && q.topicos.length === 0
+    if (escopo === 'fora') return q.fora_ementa
+    if (topico !== null) return q.topicos.some((t) => t.id === topico)
     return unidade !== null && q.topicos.some((t) => t.unidade === unidade)
   }
 
-  const visiveis = $derived(
-    (dados?.provas ?? [])
-      .map((p) => ({ ...p, questoes: p.questoes.filter(combina) }))
-      .filter((p) => p.questoes.length > 0),
-  )
+  function naSituacao(q: QuestaoProvaSaida): boolean {
+    // a questão aberta fica na lista mesmo depois de marcada: "Próxima" anda a partir dela, sem pular para o topo
+    if (q.id === selecionada) return true
+    if (situacao === 'naoFeitas') return !trabalhada(q.id)
+    if (situacao === 'revisar') return paraRevisar(q.id)
+    return true
+  }
 
-  const ordemVisivel = $derived(visiveis.flatMap((p) => p.questoes.map((q) => q.id)))
-
-  // As provas vêm da mais recente para a mais antiga: um rótulo por semestre e, na linha, só o tipo (EE1, 2Ch, Final…)
-  const porSemestre = $derived.by(() => {
-    const grupos: { semestre: string | null; provas: typeof visiveis }[] = []
-    for (const p of visiveis) {
-      const ultimo = grupos.at(-1)
-      if (ultimo && ultimo.semestre === p.semestre) ultimo.provas.push(p)
-      else grupos.push({ semestre: p.semestre, provas: [p] })
-    }
-    return grupos
-  })
+  // ordem dentro do semestre: EE1, EE2, EE3, 2ª chamada, final (o motor manda em ordem alfabética)
+  function ordemTipo(codigo: string): number {
+    const c = codigo.toLowerCase()
+    const ee = c.match(/^ee(\d)/)
+    if (ee) return Number(ee[1])
+    if (c.startsWith('2ch')) return 8
+    if (c.startsWith('final')) return 9
+    return 10
+  }
 
   // "EE1 21.1 (A)" debaixo do rótulo 2021.1 vira "EE1 (A)"; sem semestre reconhecido, o código fica inteiro
   function semSemestre(p: ProvaSaida): string {
@@ -203,15 +222,104 @@
     return curto || p.codigo
   }
 
-  const opcoesFiltro = $derived([
-    ...(unidade !== null
-      ? [{ valor: 'unidade', rotulo: `Todos os tópicos da ${ordinal(unidade)} unidade` },
-         ...painel.topicos.map((t) => ({ valor: `t:${t.id}`, rotulo: t.titulo }))]
-      : []),
-    { valor: 'todas', rotulo: 'Todas as unidades' },
-    { valor: 'sem', rotulo: 'Sem tópico' },
-    { valor: 'fora', rotulo: 'Fora da ementa' },
-  ])
+  // provas com questões no escopo; em cada uma, quais estão no escopo e quais aparecem com a situação escolhida
+  const doEscopo = $derived(
+    (dados?.provas ?? [])
+      .map((p) => ({ prova: p, escopo: p.questoes.filter(noEscopo) }))
+      .filter((x) => x.escopo.length > 0),
+  )
+  const visiveis = $derived(
+    (dados?.provas ?? [])
+      .map((p) => ({
+        prova: p,
+        escopo: p.questoes.filter(noEscopo),
+        visiveis: p.questoes.filter((q) => q.id === selecionada || (noEscopo(q) && naSituacao(q))),
+      }))
+      .filter((x) => x.visiveis.length > 0),
+  )
+
+  const porSemestre = $derived.by(() => {
+    const grupos: { semestre: string | null; provas: typeof visiveis }[] = []
+    for (const x of visiveis) {
+      const ultimo = grupos.at(-1)
+      if (ultimo && ultimo.semestre === x.prova.semestre) ultimo.provas.push(x)
+      else grupos.push({ semestre: x.prova.semestre, provas: [x] })
+    }
+    for (const g of grupos) g.provas.sort((a, b) => ordemTipo(semSemestre(a.prova)) - ordemTipo(semSemestre(b.prova)) || a.prova.codigo.localeCompare(b.prova.codigo))
+    return grupos
+  })
+
+  const ordemVisivel = $derived(porSemestre.flatMap((g) => g.provas.flatMap((x) => x.visiveis.map((q) => q.id))))
+  const posicao = $derived(selecionada === null ? -1 : ordemVisivel.indexOf(selecionada))
+
+  // o índice acompanha: volta ao topo (a prova mais recente) quando o recorte muda, e mostra a questão aberta
+  let indice = $state<HTMLElement>()
+  $effect(() => {
+    void escopo; void topico; void situacao; void unidade
+    untrack(() => indice?.scrollTo?.({ top: 0 }))
+  })
+  $effect(() => {
+    if (selecionada === null) return
+    const id = selecionada
+    requestAnimationFrame(() => {
+      const el = indice?.querySelector<HTMLElement>(`[data-questao="${id}"]`)
+      el?.scrollIntoView?.({ block: 'nearest' })
+      if (document.activeElement instanceof HTMLElement && document.activeElement.matches('.lista-provas button.questao')) el?.focus()
+    })
+  })
+
+  // o placar do escopo inteiro (não muda com a situação escolhida)
+  const contas = $derived.by(() => {
+    const ids = doEscopo.flatMap((x) => x.escopo.map((q) => q.id))
+    return { total: ids.length, feitas: ids.filter(trabalhada).length, revisar: ids.filter(paraRevisar).length }
+  })
+  // o escopo na ordem do índice: da prova mais recente para a mais antiga, EE1 → EE3 → 2ª chamada → final
+  const escopoOrdenado = $derived(
+    [...doEscopo]
+      .sort((a, b) => (b.prova.semestre ?? '').localeCompare(a.prova.semestre ?? '') || ordemTipo(semSemestre(a.prova)) - ordemTipo(semSemestre(b.prova)))
+      .flatMap((x) => x.escopo.map((q) => ({ id: q.id, semestre: x.prova.semestre }))),
+  )
+  // o que conta como "a fazer" depende da situação: em "Só ✗ e ?" são as marcadas para revisar
+  const aFazer = (id: number) => (situacao === 'revisar' ? paraRevisar(id) : !trabalhada(id))
+  const proximaDoEscopo = $derived(escopoOrdenado.find((q) => aFazer(q.id))?.id ?? null)
+
+  // ritmo para a reta final: quantas são das provas dos dois últimos anos, e quantas delas faltam
+  const recentes = $derived.by(() => {
+    const anos = escopoOrdenado.map((q) => Number(q.semestre?.slice(0, 4))).filter((a) => a > 0)
+    if (!anos.length) return null
+    const desde = Math.max(...anos) - 1
+    const ids = escopoOrdenado.filter((q) => Number(q.semestre?.slice(0, 4)) >= desde).map((q) => q.id)
+    return ids.length < escopoOrdenado.length ? { desde, total: ids.length, faltam: ids.filter((id) => !trabalhada(id)).length } : null
+  })
+
+  // a prova da unidade já passou? então o título não diz "para a prova"
+  const hojeISO = new Date().toLocaleDateString('sv-SE')
+  const provaJaFoi = $derived.by(() => {
+    const u = painel.unidades.find((x) => x.numero === unidade)
+    if (!u) return false
+    const data = painel.eventos.find((ev) => ev.tipo === 'prova' && ev.unidade_id === u.id)?.data ?? u.data_prova
+    return !!data && data < hojeISO
+  })
+
+  const contagemFora = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => q.fora_ementa).length, 0))
+  const contagemSem = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => !q.fora_ementa && q.topicos.length === 0).length, 0))
+
+  const topicosDaUnidade = $derived(painel.topicos)
+  const opcoesTopico = $derived(
+    escopo === 'todas'
+      ? (dados?.topicos ?? []).map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo), detalhe: `${t.unidade}ª` }))
+      : topicosDaUnidade.map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo) })),
+  )
+  const rotuloEscopo = $derived.by(() => {
+    if (escopo === 'sem') return 'Sem tópico'
+    if (escopo === 'fora') return 'Fora da ementa'
+    const t = topico !== null ? topicosDaUnidade.find((x) => x.id === topico) : null
+    const tt = topico !== null ? (dados?.topicos ?? []).find((x) => x.id === topico) : null
+    if (t || tt) return legivel((t ?? tt)!.titulo)
+    if (escopo === 'todas') return 'Todas as unidades'
+    if (unidade === null) return 'Esta unidade'
+    return provaJaFoi ? `Questões da ${ordinal(unidade)} unidade` : `Para a prova da ${ordinal(unidade)} unidade`
+  })
 
   const achada = $derived.by(() => {
     if (!dados || selecionada === null) return null
@@ -222,28 +330,26 @@
     return null
   })
 
-  // Link profundo (Hoje → Para revisar ou URL direta): seleciona a questão e ajusta o filtro se estiver oculta
+  // Link profundo (Hoje → Para revisar ou URL direta): seleciona a questão e alarga o escopo se ela estiver fora
   $effect(() => {
     if (questao === null || !dados) return
-    let alvo: { p: ProvaSaida; q: QuestaoProvaSaida } | null = null
+    let alvo: QuestaoProvaSaida | null = null
     for (const p of dados.provas) {
       const q = p.questoes.find((x) => x.id === questao)
-      if (q) { alvo = { p, q }; break }
+      if (q) { alvo = q; break }
     }
     if (!alvo) return
-    selecionada = alvo.q.id
-    if (!untrack(() => combina(alvo!.q))) {
-      if (alvo.q.fora_ementa) filtro = 'fora'
-      else if (alvo.q.topicos.length === 0) filtro = 'sem'
-      else filtro = 'todas'
-      if (soNaoFeitas && trabalhada(alvo.q.id)) soNaoFeitas = false
+    selecionada = alvo.id
+    if (!untrack(() => noEscopo(alvo!))) {
+      escopo = alvo.fora_ementa ? 'fora' : alvo.topicos.length === 0 ? 'sem' : 'todas'
+      topico = null
     }
   })
 
   // Mantém a questão aberta no endereço (com ?aba=provas)
   $effect(() => {
-    if (!achada || unidade === null) return
-    const alvo = montarHash({ tela: 'materia', uid, unidade, area: 'listas', questao: achada.questao.id, aba: 'provas' })
+    if (unidade === null) return
+    const alvo = montarHash({ tela: 'materia', uid, unidade, area: 'listas', questao: achada?.questao.id ?? null, aba: 'provas' })
     if (location.hash !== alvo) history.replaceState(history.state, '', alvo)
   })
 
@@ -259,9 +365,15 @@
     if (alvo !== undefined) selecionada = alvo
   }
 
-  const proximaNaoTrabalhada = () => {
+  const proximaAFazer = () => {
     const i = ordemVisivel.indexOf(selecionada ?? -1)
-    return [...ordemVisivel.slice(i + 1), ...ordemVisivel.slice(0, i + 1)].find((id) => id !== selecionada && !trabalhada(id))
+    return [...ordemVisivel.slice(i + 1), ...ordemVisivel.slice(0, i + 1)].find((id) => id !== selecionada && aFazer(id))
+  }
+
+  function refazerRevisar() {
+    situacao = 'revisar'
+    const primeira = escopoOrdenado.find((q) => paraRevisar(q.id))
+    if (primeira) selecionada = primeira.id
   }
 
   function aoMarcar(questaoId: number, marca: Marca) {
@@ -278,6 +390,7 @@
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target)) return
     if (document.querySelector('[role="dialog"]')) return
     const MARCA_TECLA: Record<string, Marca> = { '1': 'ok', '2': 'err', '3': 'dub', '0': null }
+    const k = e.key.toLowerCase()
     if (achada && e.key in MARCA_TECLA) {
       e.preventDefault()
       aoMarcar(achada.questao.id, MARCA_TECLA[e.key])
@@ -287,12 +400,19 @@
         e.preventDefault()
         selecionada = alvo
       }
-    } else if (e.key.toLowerCase() === 'n') {
-      const prox = proximaNaoTrabalhada()
-      if (prox !== undefined) {
-        e.preventDefault()
-        selecionada = prox
-      }
+    } else if (k === 'n') {
+      e.preventDefault()
+      const prox = achada ? proximaAFazer() : proximaDoEscopo
+      if (prox !== undefined && prox !== null) selecionada = prox
+      else avisar(situacao === 'revisar' ? 'Nenhuma ✗ ou ? para refazer aqui.' : 'Nada a fazer aqui: todas feitas.')
+    } else if (k === 'f') {
+      e.preventDefault()
+      situacao = situacao === 'naoFeitas' ? 'todas' : 'naoFeitas'
+    } else if (k === 'r') {
+      e.preventDefault()
+      situacao = situacao === 'revisar' ? 'todas' : 'revisar'
+    } else if (e.key === 'Escape' && achada) {
+      selecionada = null
     }
   }
 
@@ -330,6 +450,10 @@
   const resumoAtivo = $derived(secaoAtiva ? painel.documentos.find((d) => d.tipo === 'resumo' && d.secao_id === secaoAtiva.secao_id) ?? null : null)
   const formulasAtivas = $derived(secaoAtiva ? painel.formulas.filter((f) => f.secao_id === secaoAtiva.secao_id || citaSecao(f.titulo, secaoAtiva.codigo)) : [])
   const NOME_MARCA: Record<string, string> = { ok: 'acerto', err: 'erro', dub: 'dúvida' }
+  const SITUACOES: { valor: Situacao; rotulo: string; tecla: string }[] = [
+    { valor: 'naoFeitas', rotulo: 'Só não feitas', tecla: 'F' },
+    { valor: 'revisar', rotulo: 'Só ✗ e ?', tecla: 'R' },
+  ]
 </script>
 
 <svelte:window onkeydown={tecla} />
@@ -342,218 +466,358 @@
     <a class="acao-texto" href={montarHash({ tela: 'importar', uid })}>Importar provas →</a>
   </div>
 {:else}
-  <div class="barra">
-    <div class="filtro">
-      <Seletor rotulo="Filtrar questões por tópico" opcoes={opcoesFiltro} valor={filtro} onmudar={(v) => (filtro = v)} />
-    </div>
-    <label class="check">
-      <input type="checkbox" bind:checked={soNaoFeitas} />
-      Só não feitas
-    </label>
-    {#if dados.pendentes_classificacao > 0 || classificando || estadoIA?.estado === 'erro' || aviso}
-      <div class="ia" role="status">
-        {#if classificando}
-          <span class="suave numeros-tab">Classificando com IA · {estadoIA?.classificadas ?? 0}/{estadoIA?.total_questoes ?? dados.pendentes_classificacao}</span>
-        {:else if estimativa?.motivo === 'sem_topicos'}
-          <span class="suave">Importe o programa da matéria para classificar as questões.</span>
-        {:else if dados.pendentes_classificacao > 0}
-          <span class="suave numeros-tab">{dados.pendentes_classificacao} {dados.pendentes_classificacao === 1 ? 'questão sem tópico' : 'questões sem tópico'}</span>
-          <span class="acao-ia">
-            <button class="acao-suave" disabled={estimativa !== null && !estimativa.pode} onclick={() => void iniciarClassificacao(false, false)}>
-              Classificar com IA
+  <div class="provas" class:com-aberta={!!achada}>
+    <div class="barra">
+      <div class="grupo" role="group" aria-label="Questões de">
+        {#if unidade !== null}
+          <button class="opcao" class:ativa={escopo === 'unidade'} aria-pressed={escopo === 'unidade'}
+            onclick={() => { if (escopo !== 'unidade') topico = null; escopo = 'unidade'; escopoAutomatico = false }}>{ordinal(unidade)} unidade</button>
+        {/if}
+        <button class="opcao" class:ativa={escopo === 'todas'} aria-pressed={escopo === 'todas'}
+          onclick={() => { if (escopo !== 'todas') topico = null; escopo = 'todas'; escopoAutomatico = false }}>Todas as unidades</button>
+        {#if escopo === 'sem' || escopo === 'fora'}
+          <span class="opcao ativa extra">
+            {escopo === 'sem' ? 'Sem tópico' : 'Fora da ementa'}
+            <button class="fechar" aria-label="Voltar para a unidade" onclick={() => { escopo = 'unidade'; escopoAutomatico = false }}>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" /></svg>
             </button>
-            {#if estimativa && !estimativa.pode}
-              <span class="suave">{MOTIVO[estimativa.motivo ?? ''] ?? estimativa.motivo}</span>
-            {:else if estimativa}
-              <span class="suave custo">≈ {reais(estimativa.custo_estimado_brl)}</span>
-            {/if}
           </span>
         {/if}
-        {#if estadoIA?.estado === 'erro' && estadoIA.erro}<span class="erro">{estadoIA.erro}</span>{/if}
-        {#if aviso}<span class="suave">{aviso}</span>{/if}
       </div>
-    {/if}
-  </div>
-  {#if teto}
-    {@const tc = teto}
-    <p class="alerta" role="alert">
-      <span>Passaria do teto de {reais(tc.teto)} no mês (já foram {reais(tc.total)}).</span>
-      <button class="acao-suave" onclick={() => void iniciarClassificacao(tc.reclassificar, true)}>Continuar</button>
-      <button class="acao-texto" onclick={() => (teto = null)}>Cancelar</button>
-    </p>
-  {/if}
-
-  <div class="provas-grade" class:com-aberta={!!achada}>
-    <div class="coluna lista-provas">
-      {#if visiveis.length === 0}
-        <p class="suave">Nenhuma questão encontrada neste filtro.</p>
-      {:else}
-        {#each porSemestre as g (g.semestre ?? '')}
-          <section class="semestre" aria-label={g.semestre ? `Provas de ${g.semestre}` : 'Provas sem semestre'}>
-            <h2 class="rotulo">{g.semestre ?? 'Sem semestre'}</h2>
-            {#each g.provas as p (p.id)}
-              {@const feitas = p.questoes.filter((q) => trabalhada(q.id)).length}
-              <div class="prova">
-                <span class="codigo" title={p.codigo}>{codigoQuebravel(semSemestre(p))}</span>
-                <span class="numeros">
-                  {#each p.questoes as q (q.id)}
-                    {@const m = (painel.marcacoes[String(q.id)] as Marca) ?? null}
-                    {@const rot = `${p.codigo} #${q.rotulo}${m ? `, ${NOME_MARCA[m]}` : ''}`}
-                    <button
-                      class="questao {m ?? ''}"
-                      class:selecionada={selecionada === q.id}
-                      class:resolvida={resolvidas.has(q.id)}
-                      title={resolvidas.has(q.id) ? 'resolução gravada' : undefined}
-                      aria-label={rot}
-                      aria-current={selecionada === q.id ? 'true' : undefined}
-                      onclick={() => (selecionada = q.id)}
-                    >{q.rotulo}</button>
-                  {/each}
-                </span>
-                <span class="placar" title={`${feitas} de ${p.questoes.length} questões feitas`}>{feitas}/{p.questoes.length}</span>
-              </div>
-            {/each}
-          </section>
-        {/each}
+      {#if escopo === 'unidade' || escopo === 'todas'}
+        <div class="filtro">
+          <Seletor
+            rotulo="Tópico"
+            variante="compacto"
+            valor={topico === null ? '' : String(topico)}
+            opcoes={[{ valor: '', rotulo: 'Todos os tópicos' }, ...opcoesTopico]}
+            onmudar={(v) => (topico = v ? Number(v) : null)}
+          />
+        </div>
       {/if}
-      {#if dados.total_questoes > dados.pendentes_classificacao && !classificando && estimativa?.motivo !== 'sem_topicos'}
-        <p class="rodape-lista">
-          <button class="acao-texto" onclick={() => void iniciarClassificacao(true, false)}>Reclassificar todas</button>
-        </p>
+      <div class="grupo situacao" role="group" aria-label="Situação">
+        {#each SITUACOES as s (s.valor)}
+          <button class="opcao" class:ativa={situacao === s.valor} aria-pressed={situacao === s.valor}
+            title={`Tecla ${s.tecla}`} onclick={() => (situacao = situacao === s.valor ? 'todas' : s.valor)}>{s.rotulo}</button>
+        {/each}
+      </div>
+      {#if dados.pendentes_classificacao > 0 || classificando || estadoIA?.estado === 'erro' || aviso}
+        <div class="ia" role="status">
+          {#if classificando}
+            <span class="suave numeros-tab">Classificando com IA · {estadoIA?.classificadas ?? 0}/{estadoIA?.total_questoes ?? dados.pendentes_classificacao}</span>
+          {:else if estimativa?.motivo === 'sem_topicos'}
+            <span class="suave">Importe o programa da matéria para classificar as questões.</span>
+          {:else if dados.pendentes_classificacao > 0}
+            <button class="acao-texto numeros-tab" title="Ver as questões sem tópico"
+              onclick={() => { escopo = 'sem'; topico = null; escopoAutomatico = false }}>{dados.pendentes_classificacao} {dados.pendentes_classificacao === 1 ? 'questão sem tópico' : 'questões sem tópico'}</button>
+            <span class="acao-ia">
+              <button class="acao-suave" disabled={estimativa !== null && !estimativa.pode} onclick={() => void iniciarClassificacao(false, false)}>
+                Classificar com IA
+              </button>
+              {#if estimativa && !estimativa.pode}
+                <span class="suave">{MOTIVO[estimativa.motivo ?? ''] ?? estimativa.motivo}</span>
+              {:else if estimativa}
+                <span class="suave custo">≈ {reais(estimativa.custo_estimado_brl)}</span>
+              {/if}
+            </span>
+          {/if}
+          {#if estadoIA?.estado === 'erro' && estadoIA.erro}<span class="erro">{estadoIA.erro}</span>{/if}
+          {#if aviso}<span class="suave">{aviso}</span>{/if}
+        </div>
       {/if}
     </div>
+    {#if teto}
+      {@const tc = teto}
+      <p class="alerta" role="alert">
+        <span>Passaria do teto de {reais(tc.teto)} no mês (já foram {reais(tc.total)}).</span>
+        <button class="acao-suave" onclick={() => void iniciarClassificacao(tc.reclassificar, true)}>Continuar</button>
+        <button class="acao-texto" onclick={() => (teto = null)}>Cancelar</button>
+      </p>
+    {/if}
 
-    <div class="coluna menu" bind:this={menu}>
-      {#if achada}
-        {@const q = achada.questao}
-        <button class="acao-texto voltar-grade" onclick={() => (selecionada = null)}>← Todas as questões</button>
-        {#snippet topicosDaQuestao()}
-          <div class="topicos-questao" role="region" aria-label="Tópicos da questão">
-            {#if !editandoTopicos}
-              <p class="resumo-topicos">
-                {#if q.topicos.length}
-                  {q.topicos.map((t) => t.titulo).join(' · ')}
-                {:else if q.fora_ementa}
-                  Fora da ementa
-                {:else}
-                  Sem tópico
-                {/if}
-                <button class="acao-texto" onclick={() => (editandoTopicos = true)}>editar</button>
-              </p>
-            {:else}
-              <ul class="chips">
-                {#each q.topicos as t (t.id)}
-                  <li>
-                    {t.titulo}
-                    <button
-                      type="button"
-                      class="tirar"
-                      aria-label={`Remover tópico ${t.titulo}`}
-                      onclick={() => void salvarTopicos(q, q.topicos.filter((x) => x.id !== t.id).map((x) => x.id), false)}
-                    ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" /></svg></button>
-                  </li>
-                {/each}
-                {#if q.fora_ementa && q.topicos.length === 0}<li class="fora">Fora da ementa</li>{/if}
-              </ul>
-              <div class="acoes-topicos">
-                <div class="adicionar">
-                  <Seletor
-                    rotulo="Adicionar tópico"
-                    variante="compacto"
-                    vazio="+ tópico"
-                    valor={null}
-                    opcoes={dados!.topicos.filter((t) => !q.topicos.some((x) => x.id === t.id)).map((t) => ({ valor: String(t.id), rotulo: t.titulo, detalhe: `${t.unidade}ª` }))}
-                    onmudar={(v) => void salvarTopicos(q, [...q.topicos.map((t) => t.id), Number(v)], false)}
-                  />
+    {#if pedidoReclassificar}
+      {@const pr = pedidoReclassificar}
+      <p class="alerta" role="alert">
+        {#if pr.pode}
+          <span>Reclassificar {pr.questoes} questões com IA, ≈ {reais(pr.custo_estimado_brl)}? As que você ajustou à mão ficam como estão.</span>
+          <button class="acao-suave" onclick={() => void iniciarClassificacao(true, false)}>Reclassificar</button>
+        {:else}
+          <span>{MOTIVO[pr.motivo ?? ''] ?? 'Nada para reclassificar.'}</span>
+        {/if}
+        <button class="acao-texto" onclick={() => (pedidoReclassificar = null)}>Cancelar</button>
+      </p>
+    {/if}
+
+    <div class="provas-grade">
+      <div class="coluna lista-provas" bind:this={indice}>
+        {#if visiveis.length === 0}
+          <p class="suave">
+            {#if contas.total === 0}Nenhuma questão de prova antiga em {rotuloEscopo.toLowerCase()}.
+            {:else if situacao === 'naoFeitas'}Todas as questões daqui já foram feitas.
+            {:else}Nada para revisar aqui.{/if}
+          </p>
+        {:else}
+          <div class="indice-grade">
+          {#each porSemestre as g (g.semestre ?? '')}
+            <section class="semestre" aria-label={g.semestre ? `Provas de ${g.semestre}` : 'Provas sem semestre'}>
+              <h2 class="rotulo">{g.semestre ?? 'Sem semestre'}</h2>
+              {#each g.provas as x (x.prova.id)}
+                {@const p = x.prova}
+                {@const doEsc = new Set(x.escopo.map((q) => q.id))}
+                {@const vis = new Set(x.visiveis.map((q) => q.id))}
+                {@const feitas = x.escopo.filter((q) => trabalhada(q.id)).length}
+                <div class="prova">
+                  <span class="codigo" title={p.codigo}>{codigoQuebravel(semSemestre(p))}</span>
+                  <span class="numeros">
+                    {#each p.questoes as q (q.id)}
+                      {#if doEsc.has(q.id) || vis.has(q.id)}
+                        {@const m = marcaQ(q.id)}
+                        <button
+                          data-questao={q.id}
+                          tabindex={(selecionada ?? ordemVisivel[0]) === q.id ? 0 : -1}
+                          class:recolhida={!vis.has(q.id)}
+                          class="questao {m ?? ''}"
+                          class:selecionada={selecionada === q.id}
+                          class:resolvida={resolvidas.has(q.id)}
+                          title={resolvidas.has(q.id) ? 'resolução gravada' : undefined}
+                          aria-label={`${p.codigo} #${q.rotulo}${m ? `, ${NOME_MARCA[m]}` : ''}`}
+                          aria-current={selecionada === q.id ? 'true' : undefined}
+                          onclick={() => (selecionada = q.id)}
+                        >{q.rotulo}</button>
+                      {:else}
+                        <!-- fora do filtro: aparece apagada, para a prova não parecer cortada -->
+                        <span class="questao apagada" aria-hidden="true" title="De outro assunto">{q.rotulo}</span>
+                      {/if}
+                    {/each}
+                  </span>
+                  <span class="placar" title={`${feitas} de ${x.escopo.length} feitas (a prova tem ${p.questoes.length})`}>{feitas}/{x.escopo.length}</span>
                 </div>
-                <button type="button" class="acao-texto" onclick={() => void salvarTopicos(q, [], !q.fora_ementa)}>
-                  {q.fora_ementa ? 'Está na ementa' : 'Fora da ementa'}
-                </button>
-                <button type="button" class="acao-texto" onclick={() => (editandoTopicos = false)}>pronto</button>
-              </div>
-            {/if}
+              {/each}
+            </section>
+          {/each}
           </div>
-        {/snippet}
-        <DetalheQuestao
-          {uid}
-          lista={achada.prova}
-          questao={q}
-          marca={marcaDe(q.id)}
-          secao={secaoAtiva}
-          resolucao={resolucoesPorQuestao.get(q.id) ?? null}
-          resumo={resumoAtivo}
-          hrefResumo={resumoAtivo ? montarHash({ tela: 'materia', uid, unidade: unidade ?? 1, area: 'documentos', documento: resumoAtivo.id }) : ''}
-          formulas={formulasAtivas}
-          ehProva={true}
-          abaixoDoTitulo={topicosDaQuestao}
-          onmarcar={aoMarcar}
-          onanterior={ordemVisivel.indexOf(q.id) > 0 ? () => passo(-1) : undefined}
-          onproxima={ordemVisivel.indexOf(q.id) < ordemVisivel.length - 1 ? () => passo(1) : undefined}
-        />
-      {:else}
-        <p class="dica">Escolha uma questão.</p>
-      {/if}
+        {/if}
+        <p class="rodape-lista">
+          {#if contagemFora}<button class="acao-texto" title="Questões cujo assunto não está no programa atual da matéria"
+            onclick={() => { escopo = 'fora'; topico = null; escopoAutomatico = false }}>{contagemFora} fora da ementa</button>{/if}
+          {#if contagemSem && dados.pendentes_classificacao === 0}<button class="acao-texto"
+            onclick={() => { escopo = 'sem'; topico = null; escopoAutomatico = false }}>{contagemSem} sem tópico</button>{/if}
+          {#if dados.total_questoes > dados.pendentes_classificacao && !classificando && estimativa?.motivo !== 'sem_topicos'}
+            <button class="acao-texto" onclick={() => void pedirReclassificar()}>Reclassificar todas</button>
+          {/if}
+          {#if visiveis.some((x) => x.escopo.length < x.prova.questoes.length)}
+            <span class="legenda">números apagados: de outro assunto</span>
+          {/if}
+        </p>
+      </div>
+
+      <div class="coluna menu" bind:this={menu}>
+        {#if achada}
+          {@const q = achada.questao}
+          <button class="acao-texto voltar-grade" onclick={() => (selecionada = null)}>← Todas as questões</button>
+          {#snippet topicosDaQuestao()}
+            <div class="topicos-questao" role="region" aria-label="Tópicos da questão">
+              {#if !editandoTopicos}
+                <p class="resumo-topicos">
+                  {#if posicao >= 0}<span class="posicao" title="Posição nesta lista">{posicao + 1} de {ordemVisivel.length}</span>{/if}
+                  {#if q.topicos.length}
+                    {q.topicos.map((t) => legivel(t.titulo) + (unidade !== null && t.unidade !== unidade ? ` (${t.unidade}ª)` : '')).join(' · ')}
+                    {#if q.topicos.every((t) => t.origem === 'agente')}<span class="origem">pela IA</span>{/if}
+                  {:else if q.fora_ementa}
+                    Fora da ementa
+                  {:else}
+                    Sem tópico
+                  {/if}
+                  <button class="acao-texto" onclick={() => (editandoTopicos = true)}>editar</button>
+                </p>
+              {:else}
+                {#if posicao >= 0}<p class="resumo-topicos"><span class="posicao">{posicao + 1} de {ordemVisivel.length}</span></p>{/if}
+                <ul class="chips">
+                  {#each q.topicos as t (t.id)}
+                    <li>
+                      {legivel(t.titulo)}
+                      <button
+                        type="button"
+                        class="tirar"
+                        aria-label={`Remover tópico ${t.titulo}`}
+                        onclick={() => void salvarTopicos(q, q.topicos.filter((x) => x.id !== t.id).map((x) => x.id), false)}
+                      ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" /></svg></button>
+                    </li>
+                  {/each}
+                  {#if q.fora_ementa && q.topicos.length === 0}<li class="fora">Fora da ementa</li>{/if}
+                </ul>
+                <div class="acoes-topicos">
+                  <div class="adicionar">
+                    <Seletor
+                      rotulo="Adicionar tópico"
+                      variante="compacto"
+                      vazio="+ tópico"
+                      valor={null}
+                      opcoes={dados!.topicos.filter((t) => !q.topicos.some((x) => x.id === t.id)).map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo), detalhe: `${t.unidade}ª` }))}
+                      onmudar={(v) => void salvarTopicos(q, [...q.topicos.map((t) => t.id), Number(v)], false)}
+                    />
+                  </div>
+                  <button type="button" class="acao-texto" title="Questão de assunto que não está no programa atual"
+                    onclick={() => void salvarTopicos(q, [], !q.fora_ementa)}>
+                    {q.fora_ementa ? 'Está na ementa' : 'Fora da ementa'}
+                  </button>
+                  <button type="button" class="acao-texto" onclick={() => (editandoTopicos = false)}>pronto</button>
+                </div>
+              {/if}
+            </div>
+          {/snippet}
+          <DetalheQuestao
+            {uid}
+            lista={achada.prova}
+            questao={q}
+            marca={marcaDe(q.id)}
+            secao={secaoAtiva}
+            resolucao={resolucoesPorQuestao.get(q.id) ?? null}
+            resumo={resumoAtivo}
+            hrefResumo={resumoAtivo ? montarHash({ tela: 'materia', uid, unidade: unidade ?? 1, area: 'documentos', documento: resumoAtivo.id }) : ''}
+            formulas={formulasAtivas}
+            ehProva={true}
+            abaixoDoTitulo={topicosDaQuestao}
+            onmarcar={aoMarcar}
+            onanterior={ordemVisivel.indexOf(q.id) > 0 ? () => passo(-1) : undefined}
+            onproxima={ordemVisivel.indexOf(q.id) < ordemVisivel.length - 1 ? () => passo(1) : undefined}
+          />
+        {:else}
+          <!-- o começo: o que este recorte tem e por onde seguir -->
+          <section class="inicio" aria-label="Por onde começar">
+            <h2>{rotuloEscopo}</h2>
+            {#if contas.total}
+              <p class="contas">
+                <span><strong>{contas.total}</strong> {contas.total === 1 ? 'questão' : 'questões'}</span>
+                <span><strong>{contas.feitas}</strong> {contas.feitas === 1 ? 'feita' : 'feitas'}</span>
+                <span class:tem={contas.revisar > 0}><strong>{contas.revisar}</strong> para revisar</span>
+              </p>
+              {#if escopo === 'fora'}
+                <p class="suave">Assuntos que não estão no programa atual: não devem cair na prova.</p>
+              {:else if recentes}
+                <p class="suave ritmo">Das provas de {recentes.desde} para cá: {recentes.total} · {recentes.faltam === 0 ? 'todas feitas' : `faltam ${recentes.faltam}`}</p>
+              {/if}
+              <div class="acoes-inicio">
+                {#if proximaDoEscopo !== null && escopo === 'fora'}
+                  <button class="acao-texto" onclick={() => (selecionada = proximaDoEscopo)}>Ver mesmo assim</button>
+                {:else if proximaDoEscopo !== null}
+                  <button class="acao-forte" onclick={() => (selecionada = proximaDoEscopo)}>
+                    {situacao === 'revisar' ? 'Refazer a próxima ✗ ou ?' : `${contas.feitas ? 'Continuar' : 'Começar'} pela mais recente`}
+                  </button>
+                {:else}
+                  <p class="suave">{situacao === 'revisar' ? 'Nenhuma ✗ ou ? aqui.' : 'Todas feitas.'}</p>
+                {/if}
+                {#if contas.revisar && situacao !== 'revisar'}
+                  <button class="acao-texto" onclick={refazerRevisar}>Refazer as ✗ e ?</button>
+                {/if}
+              </div>
+              <p class="atalhos suave"><kbd>N</kbd> próxima · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>0</kbd> marcar · <kbd>←</kbd><kbd>→</kbd> · <kbd>Esc</kbd> volta aqui</p>
+            {:else if escopo === 'unidade' && dados.pendentes_classificacao > 0}
+              <p class="suave">As questões ainda não têm tópico. Classifique com IA para ver as desta unidade, ou veja todas em <button class="acao-texto" onclick={() => (escopo = 'sem')}>sem tópico</button>.</p>
+            {:else}
+              <p class="suave">Nenhuma questão de prova antiga aqui.</p>
+            {/if}
+          </section>
+        {/if}
+      </div>
     </div>
   </div>
 {/if}
 
 <style>
   .vazio { display: grid; gap: 0.4rem; justify-items: start; }
-  /* filtro, "só não feitas" e a IA numa linha só, acima das duas colunas */
-  .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; margin-bottom: 1.1rem; font-size: 0.92rem; }
-  .filtro { width: min(20rem, 100%); }
-  .check { display: inline-flex; gap: 0.4rem; align-items: center; color: var(--suave); cursor: pointer; }
-  .check input { accent-color: var(--destaque); margin: 0; }
+  .provas { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* filtro de estudo numa linha: unidade/todas · tópico · situação, e a IA à direita */
+  .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.6rem; margin-bottom: 1.1rem; font-size: 0.92rem; }
+  .grupo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; }
+  /* a situação é outra pergunta (quais questões mostrar): um fio a separa do recorte */
+  .situacao { padding-left: 1.6rem; border-left: 1px solid var(--fio); }
+  /* opções em texto, como as abas: a escolhida em tinta com um traço embaixo (cinza: o laranja já é da aba de cima) */
+  .opcao { background: none; border: 0; padding: 0 0 2px; font: inherit; color: var(--suave); cursor: pointer; border-bottom: 1.5px solid transparent; transition: color var(--transicao), border-color var(--transicao); }
+  @media (hover: hover) { .opcao:hover { color: var(--texto); } }
+  .opcao.ativa { color: var(--texto); border-bottom-color: color-mix(in srgb, var(--texto) 55%, transparent); }
+  .extra { display: inline-flex; align-items: center; gap: 0.2rem; cursor: default; }
+  .fechar { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border: 0; border-radius: 999px; background: none; color: var(--suave); cursor: pointer; }
+  .fechar:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 9%, transparent); }
+  .fechar svg, .tirar svg { width: 0.7rem; height: 0.7rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .filtro { width: min(16rem, 100%); }
   .ia { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-left: auto; }
-  .numeros-tab, .custo { font-variant-numeric: tabular-nums; }
   .acao-ia { display: inline-flex; align-items: baseline; gap: 0.6rem; white-space: nowrap; }
+  .numeros-tab, .custo { font-variant-numeric: tabular-nums; }
   .custo { font-size: 0.85rem; }
   .erro { color: var(--err); }
-  .alerta { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: center; margin: -0.4rem 0 1.1rem; font-size: 0.92rem; }
+  .alerta { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: center; margin: 0.6rem 0 1rem; font-size: 0.92rem; text-wrap: pretty; }
   .provas-grade { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 1.5fr); gap: 1.75rem; }
   .coluna { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 0.6rem; }
   .menu { border-left: 1px solid var(--fio); padding-left: 2rem; }
-  .semestre { display: grid; gap: 0.35rem; }
-  .semestre + .semestre { margin-top: 1.2rem; }
-  .semestre h2 { margin: 0 0 0.1rem; font-weight: 400; }
-  /* tipo da prova · números · placar, como as listas: os números começam todos na mesma coluna */
-  .prova { display: grid; grid-template-columns: minmax(3.2rem, 6.5rem) minmax(0, 1fr) auto; align-items: first baseline; column-gap: 0.9rem; }
-  .codigo { font-family: var(--fonte-titulo); font-size: 1.05rem; text-wrap: balance; overflow-wrap: anywhere; }
-  .numeros { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+  /* um semestre é uma grade: o tipo da prova numa coluna do tamanho do maior código, os números começando juntos */
+  /* uma grade só para o índice inteiro: o tipo da prova numa coluna, os números começando juntos em todos os semestres */
+  .indice-grade { display: grid; grid-template-columns: minmax(2.6rem, max-content) minmax(0, 1fr) auto; align-items: first baseline; gap: 0.35rem 0.9rem; }
+  .semestre { display: contents; }
+  .semestre h2 { grid-column: 1 / -1; margin: 1rem 0 0.1rem; font-weight: 400; }
+  .semestre:first-child h2 { margin-top: 0; }
+  .prova { display: contents; }
+  .codigo { font-family: var(--fonte-titulo); font-size: 1.05rem; max-width: 6.5rem; text-wrap: balance; overflow-wrap: anywhere; }
+  .numeros { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; }
   .placar { font-size: 0.85rem; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* número solto, como em GradeQuestoes: a marca pela cor e pelo traço embaixo; a questão aberta em negrito */
-  .questao { min-width: 1.6rem; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; color: var(--suave); cursor: pointer; transition: color var(--transicao); }
-  .questao:hover { color: var(--destaque-texto); }
+  .questao { min-width: 1.4rem; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; text-align: center; color: var(--suave); cursor: pointer; transition: color var(--transicao); }
+  @media (hover: hover) { button.questao:hover { color: var(--destaque-texto); } }
   .questao.ok { color: var(--ok); border-bottom-color: var(--ok); }
   .questao.err { color: var(--err); border-bottom: 3px double var(--err); }
   .questao.dub { color: var(--dub-texto); border-bottom: 2px dashed var(--dub); }
   .questao.selecionada { font-weight: 600; }
   .questao.selecionada:not(.ok):not(.err):not(.dub) { color: var(--texto); }
   .questao.resolvida:not(.ok):not(.err):not(.dub) { color: var(--texto); border-bottom: 2px dotted var(--suave); }
-  .rodape-lista { margin: 1.5rem 0 0; font-size: 0.85rem; }
+  .questao.apagada { color: color-mix(in srgb, var(--suave) 28%, transparent); cursor: default; }
+  /* do recorte, mas escondida pela situação ("Só não feitas", "Só ✗ e ?"): a marca continua lá, mais fraca */
+  .questao.recolhida { opacity: 0.45; }
+  .rodape-lista { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.1rem; margin: 1.5rem 0 0; font-size: 0.85rem; }
+  .legenda { color: var(--suave); }
+  .posicao { margin-right: 0.8rem; color: var(--texto); font-variant-numeric: tabular-nums; }
+  .rodape-lista:empty { display: none; }
+  /* o começo: o recorte em título, três números e a próxima */
+  .inicio { display: grid; gap: 0.9rem; justify-items: start; max-width: 32rem; }
+  .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
+  .contas { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; color: var(--suave); }
+  .contas strong { font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.35rem; color: var(--texto); font-variant-numeric: tabular-nums; margin-right: 0.2rem; }
+  .contas .tem strong { color: var(--err); }
+  .acoes-inicio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.3rem; }
+  .acoes-inicio p { margin: 0; }
+  .atalhos { margin: 0.2rem 0 0; font-size: 0.82rem; white-space: nowrap; }
+  .ritmo { margin: -0.4rem 0 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  kbd { font: inherit; font-size: 0.78rem; padding: 0 0.3rem; margin: 0 0.1rem; border-radius: 4px; background: var(--leve); color: var(--texto); }
   /* os tópicos da questão: uma linha de texto sob o título; editar abre os controles no mesmo lugar */
   .topicos-questao { margin: 0.2rem 0 0.9rem; font-size: 0.85rem; color: var(--suave); }
   .resumo-topicos { margin: 0; text-wrap: pretty; }
+  .resumo-topicos .origem { margin-left: 0.4rem; font-size: 0.78rem; }
   .resumo-topicos .acao-texto { margin-left: 0.6rem; }
   .chips { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; }
   .chips li { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.35rem 0.15rem 0.7rem; border-radius: 999px; background: var(--leve); color: var(--texto); }
   .chips li.fora { padding-right: 0.7rem; color: var(--suave); }
   .tirar { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border: 0; border-radius: 999px; background: none; color: var(--suave); cursor: pointer; }
   .tirar:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 9%, transparent); }
-  .tirar svg { width: 0.7rem; height: 0.7rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
   .acoes-topicos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.1rem; }
   .adicionar { width: min(16rem, 100%); }
-  .dica { margin: 0; font-family: var(--fonte-titulo); font-size: 1.3rem; }
   .voltar-grade { display: none; margin-bottom: 0.8rem; font-size: 0.92rem; }
   @media (max-width: 900px) {
-    .provas-grade { grid-template-columns: 1fr; gap: 1rem; }
+    .provas-grade { grid-template-columns: 1fr; gap: 1.5rem; }
     .coluna { overflow: visible; padding-right: 0; }
-    .menu { border-left: 0; padding-left: 0; }
-    .provas-grade.com-aberta .lista-provas { display: none; }
+    .menu { border-left: 0; padding-left: 0; order: -1; }
+    /* no celular o começo vem antes do índice; com uma questão aberta, só ela (o filtro e o índice voltam no ←) */
+    .com-aberta .lista-provas, .com-aberta .barra { display: none; }
     .voltar-grade { display: inline-block; }
     .ia { margin-left: 0; }
+    .situacao { padding-left: 0; border-left: 0; }
+    .atalhos { display: none; }
   }
   @media (hover: none), (pointer: coarse) {
-    .questao { padding: 0.25rem 0.35rem; min-width: 2rem; }
+    .questao { padding: 0.25rem 0.3rem; min-width: 1.9rem; }
+  }
+  /* no celular cada prova cabe numa linha: código mais estreito, números mais juntos */
+  @media (max-width: 640px) {
+    .indice-grade { column-gap: 0.6rem; }
+    .codigo { max-width: 4.2rem; font-size: 0.98rem; }
+    .numeros { gap: 0.2rem 0.35rem; }
   }
 </style>

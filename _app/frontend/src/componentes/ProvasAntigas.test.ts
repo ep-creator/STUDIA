@@ -93,34 +93,69 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-// o filtro é o Seletor do app (a lista nativa abre branca no tema escuro)
-const gatilhoFiltro = () => screen.getByRole('button', { name: /^Filtrar questões por tópico:/ })
-async function filtrar(opcao: string) {
-  await userEvent.click(gatilhoFiltro())
-  await userEvent.click(screen.getByRole('option', { name: opcao }))
-}
+const grupoEscopo = () => screen.getByRole('group', { name: 'Questões de' })
+const opcao = (nome: string) => screen.getByRole('button', { name: nome })
 
-test('filtra por unidade ativa por padrão, permite Sem tópico / Fora da ementa e Só não feitas', async () => {
+test('escopo de estudo: a unidade por padrão, todas as unidades, e "fora da ementa" pelo pé da lista', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   expect(await screen.findByRole('region', { name: 'Provas de 2026.1' })).toBeInTheDocument()
-  // No filtro da 1ª unidade, Q1 (#501) aparece, e Final 25.2 (U2 + fora da ementa) fica escondida
+  // na 1ª unidade, Q1 (#501) aparece; a Final 25.2 (2ª unidade + fora da ementa) não
   expect(screen.queryByRole('region', { name: 'Provas de 2025.2' })).toBeNull()
+  expect(opcao('1ª unidade')).toHaveAttribute('aria-pressed', 'true')
 
-  await filtrar('Todas as unidades')
-  expect(await screen.findByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
+  await userEvent.click(opcao('Todas as unidades'))
+  expect(screen.getByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
 
-  await filtrar('Fora da ementa')
+  await userEvent.click(screen.getByRole('button', { name: '1 fora da ementa' }))
+  expect(grupoEscopo()).toHaveTextContent('Fora da ementa')
   expect(screen.getByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Provas de 2026.1' })).toBeNull()
 
-  await filtrar('Sem tópico')
-  expect(screen.getByRole('region', { name: 'Provas de 2026.1' })).toBeInTheDocument()
-  expect(screen.queryByRole('region', { name: 'Provas de 2025.2' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar para a unidade' }))
+  expect(opcao('1ª unidade')).toHaveAttribute('aria-pressed', 'true')
+})
 
-  // Todas + Só não feitas esconde Q1 marcada ('ok')
-  await filtrar('Todos os tópicos da 1ª unidade')
-  await userEvent.click(screen.getByLabelText('Só não feitas'))
-  expect(screen.getByText('Nenhuma questão encontrada neste filtro.')).toBeInTheDocument()
+test('a questão sem tópico some da unidade e aparece pelo link "sem tópico" da linha da IA', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: '1 questão sem tópico' }))
+  expect(grupoEscopo()).toHaveTextContent('Sem tópico')
+  expect(screen.getByRole('button', { name: 'EE1 26.1 #2' })).toBeInTheDocument()
+})
+
+test('o começo mostra quantas questões, feitas e para revisar, e abre a próxima não feita da mais recente', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
+  // 1ª unidade: só a #501, já feita
+  expect(inicio).toHaveTextContent('1ª unidade')
+  expect(inicio).toHaveTextContent('1 questão')
+  expect(inicio).toHaveTextContent('1 feita')
+  expect(inicio).toHaveTextContent('Todas feitas.')
+
+  await userEvent.click(opcao('Todas as unidades'))
+  expect(inicio).toHaveTextContent('2 questões')
+  await userEvent.click(within(inicio).getByRole('button', { name: 'Continuar pela mais recente' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'Final 25.2 #1' })).toBeInTheDocument()
+})
+
+test('"Não feitas" esconde as feitas, mas a questão aberta continua na lista depois de marcada', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Só não feitas' }))
+  expect(screen.getByText('Todas as questões daqui já foram feitas.')).toBeInTheDocument()
+
+  await userEvent.click(opcao('Todas as unidades'))
+  await userEvent.click(screen.getByRole('button', { name: 'Final 25.2 #1' }))
+  estadoMateria.painel!.marcacoes['503'] = 'ok'
+  expect(await screen.findByRole('button', { name: 'Final 25.2 #1, acerto' })).toBeInTheDocument()
+})
+
+test('a contagem de cada prova não muda com a situação escolhida', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await screen.findByRole('region', { name: 'Provas de 2026.1' })
+  await userEvent.click(opcao('Todas as unidades'))
+  const placar = () => screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.placar')!.textContent
+  expect(placar()).toBe('1/1')
+  await userEvent.click(opcao('Só ✗ e ?'))
+  expect(screen.queryByRole('region', { name: 'Provas de 2026.1' })).toBeNull()
 })
 
 test('classifica pendentes com IA em segundo plano, acompanha polling e recarrega', async () => {
@@ -129,12 +164,23 @@ test('classifica pendentes com IA em segundo plano, acompanha polling e recarreg
   expect(screen.getByText(/1 questão sem tópico/)).toBeInTheDocument()
 
   await userEvent.click(botao)
-  // Simula término no próximo poll
   respostaProvas = { ...respostaProvas, pendentes_classificacao: 0 }
   estadoIA = { ...estadoIA, estado: 'pronto', lote_atual: 1, total_lotes: 1, classificadas: 1, custo_brl: 0.1 }
 
   expect(await screen.findByRole('button', { name: 'Reclassificar todas' })).toBeInTheDocument()
   expect(screen.queryByText(/questão sem tópico/)).toBeNull()
+})
+
+test('"Reclassificar todas" mostra quantas questões e o custo antes de gastar', async () => {
+  respostaProvas = { ...dadosProvas(), pendentes_classificacao: 0 }
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Reclassificar todas' }))
+  const alerta = await screen.findByRole('alert')
+  expect(alerta).toHaveTextContent('Reclassificar 1 questões com IA, ≈ R$ 0,12?')
+  const posts = () => (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.filter(([, i]) => i?.method === 'POST')
+  expect(posts()).toHaveLength(0)
+  await userEvent.click(within(alerta).getByRole('button', { name: 'Cancelar' }))
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('chips de tópico no detalhe editam tópicos à mão via PUT', async () => {
@@ -144,6 +190,7 @@ test('chips de tópico no detalhe editam tópicos à mão via PUT', async () => 
   const detalhe = screen.getByRole('region', { name: 'Tópicos da questão' })
   // em repouso, os tópicos são uma linha de texto sob o título; os controles aparecem em "editar"
   expect(detalhe).toHaveTextContent('Produto vetorial')
+  expect(detalhe).toHaveTextContent('pela IA')
   expect(within(detalhe).queryByRole('button', { name: /^Adicionar tópico/ })).toBeNull()
   await userEvent.click(within(detalhe).getByRole('button', { name: 'editar' }))
 
@@ -165,14 +212,14 @@ test('logo depois de importar (nada classificado) mostra as provas sem tópico, 
 
   expect(await screen.findByRole('region', { name: 'Provas de 2026.1' })).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
-  expect(gatilhoFiltro()).toHaveTextContent('Sem tópico')
+  expect(grupoEscopo()).toHaveTextContent('Sem tópico')
   expect(screen.queryByRole('button', { name: 'Reclassificar todas' })).toBeNull()
 
   await userEvent.click(screen.getByRole('button', { name: /Classificar com IA/ }))
   respostaProvas = dadosProvas()
   estadoIA = { ...estadoIA, estado: 'pronto', lote_atual: 1, total_lotes: 1, classificadas: 4, custo_brl: 0.1 }
   expect(await screen.findByRole('button', { name: 'Reclassificar todas' })).toBeInTheDocument()
-  expect(gatilhoFiltro()).toHaveTextContent('Todos os tópicos da 1ª unidade')
+  expect(opcao('1ª unidade')).toHaveAttribute('aria-pressed', 'true')
   expect(screen.queryByRole('region', { name: 'Provas de 2025.2' })).toBeNull()
 })
 
@@ -181,4 +228,28 @@ test('o código da prova não se repete quando o título é igual a ele', async 
   await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
   const cabeca = screen.getByRole('heading', { level: 2, name: 'EE1 26.1 #1' }).parentElement!
   expect(cabeca.textContent).not.toMatch(/#1\s*EE1 26\.1/)
+})
+
+test('a situação liga e desliga no mesmo botão', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const so = await screen.findByRole('button', { name: 'Só não feitas' })
+  await userEvent.click(so)
+  expect(so).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(so)
+  expect(so).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('"fora da ementa" não ganha o botão de começar: só "Ver mesmo assim"', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: '1 fora da ementa' }))
+  const inicio = screen.getByRole('region', { name: 'Por onde começar' })
+  expect(within(inicio).queryByRole('button', { name: /pela mais recente/ })).toBeNull()
+  expect(within(inicio).getByRole('button', { name: 'Ver mesmo assim' })).toBeInTheDocument()
+})
+
+test('a questão aberta diz em que ponto da lista está', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Todas as unidades' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Final 25.2 #1' }))
+  expect(screen.getByRole('region', { name: 'Tópicos da questão' })).toHaveTextContent('2 de 2')
 })

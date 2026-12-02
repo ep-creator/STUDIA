@@ -158,14 +158,18 @@
 
   <div class="enunciado">
     {#if daLista && recorteLista !== 'falhou'}
-      <figure class="recorte" class:carregando={recorteLista === 'tentando'}>
+      <figure class="recorte" class:carregando={recorteLista === 'tentando'} class:prova={ehProva}>
         {#key questao.id}
           <span class="papel"><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
             alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF ${ehProva ? 'da prova' : 'da lista'}${enunciado ? `: ${enunciado}` : ''}`}
             onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></span>
         {/key}
         {#if pdfDaLista}
-          <figcaption class="suave">{ehProva ? 'Prova' : 'Lista'} · <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">{ehProva ? 'prova inteira ↗' : 'lista inteira ↗'}</a></figcaption>
+          <figcaption class="suave">{ehProva ? 'Prova' : 'Lista'} ·
+            {#if ehProva}<!-- no celular o recorte fica pequeno demais: aberto sozinho, dá para ampliar com os dedos -->
+              <a class="acao-texto" href={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`} target="_blank" rel="noopener">ampliar ↗</a> ·
+            {/if}
+            <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">{ehProva ? 'prova inteira ↗' : 'lista inteira ↗'}</a></figcaption>
         {/if}
       </figure>
     {:else if ehProva && daLista && lista.fonte_id !== null}
@@ -310,6 +314,12 @@
   .papel img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
   :global([data-tema='editorial-escuro']) .papel { filter: brightness(0.94); }
   .recorte.carregando { min-height: 3rem; }
+  /* prova no celular: a folha inteira em 317px deixa a letra com ~6px; com largura mínima ela rola de lado e se lê */
+  @media (max-width: 640px) {
+    .recorte.prova { justify-items: stretch; }
+    .recorte.prova .papel { max-width: 100%; overflow-x: auto; }
+    .recorte.prova .papel img { max-width: none; width: 34rem; }
+  }
   .origem { margin: 0.4rem 0 0; font-size: 0.85rem; }
   .recorte figcaption { font-size: 0.85rem; }
   .do-livro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; align-items: baseline; margin-top: 0.8rem; font-size: 1rem; }
