@@ -121,6 +121,12 @@
     `${API_BASE}/api/materias/${encodeURIComponent(uid)}/secoes/${secao!.secao_id}/exercicios/${questao.rotulo}/recorte${parte === 'resposta' ? '?parte=resposta' : ''}`
   // A imagem vem em 3× para ficar nítida. Na tela, em 2× o tamanho do papel (o texto corrido fica perto do da página);
   // um exercício de uma linha só (uma integral com os limites miúdos) vai a 2,5×, para os limites darem para ler.
+  // prova: tocar no recorte abre a questão grande, por cima da página (no celular a folha inteira fica pequena)
+  let ampliada = $state(false)
+  let caixaAmpliada = $state<HTMLElement>()
+  $effect(() => { void questao.id; ampliada = false })
+  $effect(() => { if (ampliada) caixaAmpliada?.focus() })
+
   const noTamanho = (e: Event) => {
     const img = e.currentTarget as HTMLImageElement
     const fator = img.naturalHeight / 1.5 < 56 ? 1.2 : 1.5
@@ -160,18 +166,30 @@
     {#if daLista && recorteLista !== 'falhou'}
       <figure class="recorte" class:carregando={recorteLista === 'tentando'} class:prova={ehProva}>
         {#key questao.id}
+          {#if ehProva}
+            <button type="button" class="papel ampliavel" title="Ampliar" onclick={() => (ampliada = true)}><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
+              alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF da prova${enunciado ? `: ${enunciado}` : ''}`}
+              onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></button>
+          {:else}
           <span class="papel"><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
-            alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF ${ehProva ? 'da prova' : 'da lista'}${enunciado ? `: ${enunciado}` : ''}`}
+            alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF da lista${enunciado ? `: ${enunciado}` : ''}`}
             onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></span>
+          {/if}
         {/key}
         {#if pdfDaLista}
           <figcaption class="suave">{ehProva ? 'Prova' : 'Lista'} ·
-            {#if ehProva}<!-- no celular o recorte fica pequeno demais: aberto sozinho, dá para ampliar com os dedos -->
-              <a class="acao-texto" href={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`} target="_blank" rel="noopener">ampliar ↗</a> ·
-            {/if}
+            {#if ehProva}<button type="button" class="acao-texto" onclick={() => (ampliada = true)}>ampliar</button> ·{/if}
             <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">{ehProva ? 'prova inteira ↗' : 'lista inteira ↗'}</a></figcaption>
         {/if}
       </figure>
+      {#if ampliada}
+        <div class="ampliada" role="dialog" aria-modal="true" aria-label={`Questão ${lista.codigo} #${questao.rotulo} ampliada`} tabindex="-1"
+          bind:this={caixaAmpliada} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); ampliada = false } }}>
+          <button type="button" class="acao-texto fechar-ampliada" onclick={() => (ampliada = false)}>Fechar (Esc)</button>
+          <div class="folha-ampliada"><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
+            alt={`Questão ${questao.rotulo} da ${lista.titulo}, ampliada`} /></div>
+        </div>
+      {/if}
     {:else if ehProva && daLista && lista.fonte_id !== null}
       {#if enunciado}<Markdown texto={enunciado} />{/if}
       <div class="folha-pagina"><img src={paginaImagem(questao.pagina_pdf ?? 1, lista.fonte_id)} alt={`Página ${questao.pagina_pdf ?? 1} da prova ${lista.codigo}`} /></div>
@@ -314,12 +332,18 @@
   .papel img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
   :global([data-tema='editorial-escuro']) .papel { filter: brightness(0.94); }
   .recorte.carregando { min-height: 3rem; }
-  /* prova no celular: a folha inteira em 317px deixa a letra com ~6px; com largura mínima ela rola de lado e se lê */
+  .ampliavel { border: 0; font: inherit; cursor: zoom-in; text-align: left; }
+  /* prova no celular: na largura da tela (o tamanho natural passaria de 1000px); para ler, toca e amplia */
   @media (max-width: 640px) {
     .recorte.prova { justify-items: stretch; }
-    .recorte.prova .papel { max-width: 100%; overflow-x: auto; }
-    .recorte.prova .papel img { max-width: none; width: 34rem; }
+    .recorte.prova .papel img { width: 100% !important; max-width: 100%; }
   }
+  .ampliada { position: fixed; inset: 0; z-index: 60; overflow: auto; padding: 0.8rem; background: color-mix(in srgb, var(--fundo) 94%, black);
+    display: grid; align-content: start; justify-items: start; gap: 0.6rem; outline: none; }
+  .fechar-ampliada { position: sticky; top: 0; left: 0; padding: 0.3rem 0; }
+  .folha-ampliada { padding: 1rem 1.2rem; border-radius: var(--raio); background: #f7f1e6; }
+  .folha-ampliada img { display: block; width: 62rem; max-width: none; height: auto; mix-blend-mode: multiply; }
+  @media (min-width: 1100px) { .folha-ampliada img { width: min(62rem, calc(100vw - 4rem)); } }
   .origem { margin: 0.4rem 0 0; font-size: 0.85rem; }
   .recorte figcaption { font-size: 0.85rem; }
   .do-livro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; align-items: baseline; margin-top: 0.8rem; font-size: 1rem; }

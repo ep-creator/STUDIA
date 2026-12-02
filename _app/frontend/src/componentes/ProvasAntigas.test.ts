@@ -253,3 +253,29 @@ test('a questão aberta diz em que ponto da lista está', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Final 25.2 #1' }))
   expect(screen.getByRole('region', { name: 'Tópicos da questão' })).toHaveTextContent('2 de 2')
 })
+
+test('o começo mostra os tópicos que mais caem e um clique filtra por eles', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
+  expect(inicio).toHaveTextContent('Mais cobrados')
+  await userEvent.click(within(inicio).getByRole('button', { name: /^Produto vetorial/ }))
+  expect(screen.getByRole('button', { name: /^Tópico: Produto vetorial/ })).toBeInTheDocument()
+})
+
+test('o menu de tópico diz quantas questões cada tópico tem', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: /^Tópico:/ }))
+  expect(screen.getByRole('option', { name: /Produto vetorial/ })).toHaveTextContent('1')
+})
+
+test('a questão da prova amplia dentro do app e fecha com Esc', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
+  await userEvent.click(screen.getByTitle('Ampliar'))
+  const caixa = screen.getByRole('dialog', { name: /ampliada/ })
+  expect(caixa).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog', { name: /ampliada/ })).toBeNull()
+  // o Esc fechou só a ampliação: a questão continua aberta
+  expect(screen.getByRole('heading', { level: 2, name: 'EE1 26.1 #1' })).toBeInTheDocument()
+})

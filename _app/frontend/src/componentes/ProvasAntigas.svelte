@@ -39,6 +39,8 @@
   let estadoIA = $state<ClassificacaoProvasEstado | null>(null)
   let teto = $state<{ total: number; teto: number; reclassificar: boolean } | null>(null)
   let pedidoReclassificar = $state<EstimativaProvasSaida | null>(null)
+  let alertaReclassificar = $state<HTMLElement>()
+  $effect(() => { if (pedidoReclassificar) alertaReclassificar?.scrollIntoView?.({ block: 'nearest' }) })
   let aviso = $state('')
   let carregando = $state(true)
 
@@ -132,7 +134,10 @@
   // Trocar de unidade no topo desfaz o tópico escolhido (era da outra unidade)
   $effect(() => {
     void unidade
-    untrack(() => { topico = null })
+    untrack(() => {
+      topico = null
+      if (escopo === 'todas') escopo = 'unidade'
+    })
   })
 
   const classificando = $derived(estadoIA?.estado === 'classificando')
@@ -305,10 +310,36 @@
   const contagemSem = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => !q.fora_ementa && q.topicos.length === 0).length, 0))
 
   const topicosDaUnidade = $derived(painel.topicos)
+  // por tópico: quantas questões de prova antiga e quantas marcadas ✗/?
+  const porTopico = $derived.by(() => {
+    const m = new Map<number, { total: number; revisar: number }>()
+    for (const p of dados?.provas ?? []) for (const q of p.questoes) for (const t of q.topicos) {
+      const c = m.get(t.id) ?? { total: 0, revisar: 0 }
+      c.total++
+      if (paraRevisar(q.id)) c.revisar++
+      m.set(t.id, c)
+    }
+    return m
+  })
+  const detalheTopico = (id: number, unidadeTopico?: number) => {
+    const c = porTopico.get(id)
+    const base = c ? `${c.total}${c.revisar ? ` · ${c.revisar} ✗?` : ''}` : '0'
+    return unidadeTopico ? `${unidadeTopico}ª · ${base}` : base
+  }
   const opcoesTopico = $derived(
     escopo === 'todas'
-      ? (dados?.topicos ?? []).map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo), detalhe: `${t.unidade}ª` }))
-      : topicosDaUnidade.map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo) })),
+      ? (dados?.topicos ?? []).map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo), detalhe: detalheTopico(t.id, t.unidade) }))
+      : topicosDaUnidade.map((t) => ({ valor: String(t.id), rotulo: legivel(t.titulo), detalhe: detalheTopico(t.id) })),
+  )
+  // os que mais caem na unidade (para decidir por onde ir quando a prova está perto)
+  const maisCobrados = $derived(
+    escopo === 'unidade' && topico === null
+      ? topicosDaUnidade
+          .map((t) => ({ id: t.id, titulo: legivel(t.titulo), ...(porTopico.get(t.id) ?? { total: 0, revisar: 0 }) }))
+          .filter((t) => t.total > 0)
+          .sort((a, b) => b.total - a.total)
+          .slice(0, 3)
+      : [],
   )
   const rotuloEscopo = $derived.by(() => {
     if (escopo === 'sem') return 'Sem tópico'
@@ -498,7 +529,7 @@
       <div class="grupo situacao" role="group" aria-label="Situação">
         {#each SITUACOES as s (s.valor)}
           <button class="opcao" class:ativa={situacao === s.valor} aria-pressed={situacao === s.valor}
-            title={`Tecla ${s.tecla}`} onclick={() => (situacao = situacao === s.valor ? 'todas' : s.valor)}>{s.rotulo}</button>
+            title={`Tecla ${s.tecla}`} onclick={() => (situacao = situacao === s.valor ? 'todas' : s.valor)}>{s.rotulo}<kbd class="tecla" aria-hidden="true">{s.tecla}</kbd></button>
         {/each}
       </div>
       {#if dados.pendentes_classificacao > 0 || classificando || estadoIA?.estado === 'erro' || aviso}
@@ -535,18 +566,6 @@
       </p>
     {/if}
 
-    {#if pedidoReclassificar}
-      {@const pr = pedidoReclassificar}
-      <p class="alerta" role="alert">
-        {#if pr.pode}
-          <span>Reclassificar {pr.questoes} questões com IA, ≈ {reais(pr.custo_estimado_brl)}? As que você ajustou à mão ficam como estão.</span>
-          <button class="acao-suave" onclick={() => void iniciarClassificacao(true, false)}>Reclassificar</button>
-        {:else}
-          <span>{MOTIVO[pr.motivo ?? ''] ?? 'Nada para reclassificar.'}</span>
-        {/if}
-        <button class="acao-texto" onclick={() => (pedidoReclassificar = null)}>Cancelar</button>
-      </p>
-    {/if}
 
     <div class="provas-grade">
       <div class="coluna lista-provas" bind:this={indice}>
@@ -570,7 +589,7 @@
                   <span class="codigo" title={p.codigo}>{codigoQuebravel(semSemestre(p))}</span>
                   <span class="numeros">
                     {#each p.questoes as q (q.id)}
-                      {#if doEsc.has(q.id) || vis.has(q.id)}
+                      {#if vis.has(q.id) || (doEsc.has(q.id) && marcaQ(q.id))}
                         {@const m = marcaQ(q.id)}
                         <button
                           data-questao={q.id}
@@ -586,7 +605,7 @@
                         >{q.rotulo}</button>
                       {:else}
                         <!-- fora do filtro: aparece apagada, para a prova não parecer cortada -->
-                        <span class="questao apagada" aria-hidden="true" title="De outro assunto">{q.rotulo}</span>
+                        <span class="questao apagada" aria-hidden="true" title="Fora deste filtro">{q.rotulo}</span>
                       {/if}
                     {/each}
                   </span>
@@ -605,10 +624,22 @@
           {#if dados.total_questoes > dados.pendentes_classificacao && !classificando && estimativa?.motivo !== 'sem_topicos'}
             <button class="acao-texto" onclick={() => void pedirReclassificar()}>Reclassificar todas</button>
           {/if}
-          {#if visiveis.some((x) => x.escopo.length < x.prova.questoes.length)}
-            <span class="legenda">números apagados: de outro assunto</span>
+          {#if visiveis.some((x) => x.visiveis.length < x.prova.questoes.length)}
+            <span class="legenda">números apagados: fora deste filtro</span>
           {/if}
         </p>
+        {#if pedidoReclassificar}
+          {@const pr = pedidoReclassificar}
+          <p class="alerta" role="alert" bind:this={alertaReclassificar}>
+            {#if pr.pode}
+              <span>Reclassificar {pr.questoes} questões com IA, ≈ {reais(pr.custo_estimado_brl)}? As que você ajustou à mão ficam como estão.</span>
+              <button class="acao-suave" onclick={() => void iniciarClassificacao(true, false)}>Reclassificar</button>
+            {:else}
+              <span>{MOTIVO[pr.motivo ?? ''] ?? 'Nada para reclassificar.'}</span>
+            {/if}
+            <button class="acao-texto" onclick={() => (pedidoReclassificar = null)}>Cancelar</button>
+          </p>
+        {/if}
       </div>
 
       <div class="coluna menu" bind:this={menu}>
@@ -620,6 +651,7 @@
               {#if !editandoTopicos}
                 <p class="resumo-topicos">
                   {#if posicao >= 0}<span class="posicao" title="Posição nesta lista">{posicao + 1} de {ordemVisivel.length}</span>{/if}
+                  {#if proximaAFazer() !== undefined}<button class="acao-texto proxima-fazer" onclick={() => { const p = proximaAFazer(); if (p !== undefined) selecionada = p }}>próxima a fazer ›</button>{/if}
                   {#if q.topicos.length}
                     {q.topicos.map((t) => legivel(t.titulo) + (unidade !== null && t.unidade !== unidade ? ` (${t.unidade}ª)` : '')).join(' · ')}
                     {#if q.topicos.every((t) => t.origem === 'agente')}<span class="origem">pela IA</span>{/if}
@@ -697,6 +729,17 @@
               {:else if recentes}
                 <p class="suave ritmo">Das provas de {recentes.desde} para cá: {recentes.total} · {recentes.faltam === 0 ? 'todas feitas' : `faltam ${recentes.faltam}`}</p>
               {/if}
+              {#if maisCobrados.length}
+                <div class="cobrados">
+                  <h3 class="rotulo">Mais cobrados</h3>
+                  {#each maisCobrados as t (t.id)}
+                    <button class="cobrado" title={t.titulo} onclick={() => (topico = t.id)}>
+                      <span class="nome">{t.titulo}</span>
+                      <span class="suave numeros-tab">{t.total}{t.revisar ? ` · ${t.revisar} ✗?` : ''}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
               <div class="acoes-inicio">
                 {#if proximaDoEscopo !== null && escopo === 'fora'}
                   <button class="acao-texto" onclick={() => (selecionada = proximaDoEscopo)}>Ver mesmo assim</button>
@@ -706,12 +749,13 @@
                   </button>
                 {:else}
                   <p class="suave">{situacao === 'revisar' ? 'Nenhuma ✗ ou ? aqui.' : 'Todas feitas.'}</p>
+                  {#if escopo === 'unidade' && !contas.revisar}<button class="acao-texto" onclick={() => (escopo = 'todas')}>Ver as das outras unidades</button>{/if}
                 {/if}
                 {#if contas.revisar && situacao !== 'revisar'}
                   <button class="acao-texto" onclick={refazerRevisar}>Refazer as ✗ e ?</button>
                 {/if}
               </div>
-              <p class="atalhos suave"><kbd>N</kbd> próxima · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>0</kbd> marcar · <kbd>←</kbd><kbd>→</kbd> · <kbd>Esc</kbd> volta aqui</p>
+              <p class="atalhos suave"><kbd>N</kbd> próxima a fazer · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>0</kbd> marcar · <kbd>←</kbd><kbd>→</kbd> todas · <kbd>Esc</kbd> volta aqui</p>
             {:else if escopo === 'unidade' && dados.pendentes_classificacao > 0}
               <p class="suave">As questões ainda não têm tópico. Classifique com IA para ver as desta unidade, ou veja todas em <button class="acao-texto" onclick={() => (escopo = 'sem')}>sem tópico</button>.</p>
             {:else}
@@ -767,7 +811,7 @@
   .questao.err { color: var(--err); border-bottom: 3px double var(--err); }
   .questao.dub { color: var(--dub-texto); border-bottom: 2px dashed var(--dub); }
   .questao.selecionada { font-weight: 600; }
-  .questao.selecionada:not(.ok):not(.err):not(.dub) { color: var(--texto); }
+  .questao.selecionada:not(.ok):not(.err):not(.dub) { color: var(--texto); border-bottom-color: var(--destaque); }
   .questao.resolvida:not(.ok):not(.err):not(.dub) { color: var(--texto); border-bottom: 2px dotted var(--suave); }
   .questao.apagada { color: color-mix(in srgb, var(--suave) 28%, transparent); cursor: default; }
   /* do recorte, mas escondida pela situação ("Só não feitas", "Só ✗ e ?"): a marca continua lá, mais fraca */
@@ -781,14 +825,22 @@
   .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
   .contas { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; color: var(--suave); }
   .contas strong { font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.35rem; color: var(--texto); font-variant-numeric: tabular-nums; margin-right: 0.2rem; }
-  .contas .tem strong { color: var(--err); }
   .acoes-inicio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.3rem; }
   .acoes-inicio p { margin: 0; }
   .atalhos { margin: 0.2rem 0 0; font-size: 0.82rem; white-space: nowrap; }
   .ritmo { margin: -0.4rem 0 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  /* os tópicos que mais caem: uma linha cada, o nome cortado e os números à direita */
+  .cobrados { display: grid; gap: 0.25rem; width: min(30rem, 100%); font-size: 0.92rem; }
+  .cobrados h3 { margin: 0 0 0.1rem; font-weight: 400; }
+  .cobrado { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.9rem; align-items: baseline; padding: 0; border: 0; background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
+  .cobrado .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
+  @media (hover: hover) { .cobrado:hover .nome { text-decoration-color: var(--destaque); } }
+  .tecla { margin-left: 0.4rem; font-size: 0.7rem; padding: 0 0.25rem; color: var(--suave); }
+  @media (hover: none), (pointer: coarse) { .tecla { display: none; } }
+  .proxima-fazer { margin-right: 0.8rem; }
   kbd { font: inherit; font-size: 0.78rem; padding: 0 0.3rem; margin: 0 0.1rem; border-radius: 4px; background: var(--leve); color: var(--texto); }
   /* os tópicos da questão: uma linha de texto sob o título; editar abre os controles no mesmo lugar */
-  .topicos-questao { margin: 0.2rem 0 0.9rem; font-size: 0.85rem; color: var(--suave); }
+  .topicos-questao { margin: 0.2rem 0 0.2rem; font-size: 0.85rem; color: var(--suave); }
   .resumo-topicos { margin: 0; text-wrap: pretty; }
   .resumo-topicos .origem { margin-left: 0.4rem; font-size: 0.78rem; }
   .resumo-topicos .acao-texto { margin-left: 0.6rem; }
