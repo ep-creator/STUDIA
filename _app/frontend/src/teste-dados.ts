@@ -15,13 +15,16 @@ export function topico(id: number, status: string, extra: Partial<Topico> = {}):
 }
 
 export function questao(id: number, rotulo: string, extra: Partial<Questao> = {}): Questao {
-  return { id, lista_id: 1, rotulo, ordem: id, linha: 1, enunciado_md: '', expressao: null, pagina_pdf: null, figura: null, ...extra }
+  return {
+    id, lista_id: 1, rotulo, ordem: id, linha: 1, enunciado_md: '', expressao: null, pagina_pdf: null, figura: null,
+    fora_ementa: false, topicos_classificados_em: null, ...extra,
+  }
 }
 
 export function lista(id: number, codigo: string, questoes: Questao[], extra: Partial<ListaComQuestoes> = {}): ListaComQuestoes {
   return {
-    id, codigo, titulo: `Lista ${codigo}`, unidade_id: 1, fonte_id: null, liberacao: 'auto', ordem: id, origem: 'importado',
-    aberta: true, questoes, ...extra,
+    id, codigo, titulo: `Lista ${codigo}`, unidade_id: 1, tipo: 'lista', semestre: null, fonte_id: null, liberacao: 'auto',
+    ordem: id, origem: 'importado', aberta: true, questoes, ...extra,
   }
 }
 

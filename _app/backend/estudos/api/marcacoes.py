@@ -24,4 +24,6 @@ def definir(questao_id: int, corpo: MarcacaoDefinir, ctx: Contexto = Depends(con
     descricao = f"Marcar questão {questao['codigo']} #{questao['rotulo']} como {_ROTULO_ESTADO[corpo.estado]}"
     with ctx.acao(descricao) as op:
         marcacoes.definir(op, questao_id, corpo.estado)
+    if questao["unidade_id"] is None:
+        return {"placar": None}
     return {"placar": asdict(marcacoes.placar(ctx.con, questao["unidade_id"]))}

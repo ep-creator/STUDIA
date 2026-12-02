@@ -27,6 +27,7 @@ _MAPA_TOML = {
     "agente": {"modelo": "agente_modelo", "teto_mensal_brl": "teto_mensal_brl", "cotacao_dolar": "cotacao_dolar",
                "max_rodadas": "max_rodadas", "tempo_limite_s": "tempo_limite_s", "precos": "agente_precos",
                "teto_rigido": "teto_rigido", "chave_bloqueada": "chave_bloqueada"},
+    "provas": {"ia_modelo": "provas_ia_modelo", "ia_lote": "provas_ia_lote", "ia_tempo_limite_s": "provas_ia_tempo_limite_s"},
 }
 
 # Variável de ambiente -> campo de Settings (workspace e estado_dir são resolvidos à parte, antes de ler os arquivos)
@@ -66,6 +67,9 @@ class Settings:
     importacao_ia_tempo_limite_s: int = 170   # em segundo plano: sem o limite de 100 s da Cloudflare
     importacao_ia_max_paginas: int = 20
     importacao_ia_max_mb: int = 12
+    provas_ia_modelo: str = "gemini-3.8-flash"   # empatou com o neon a 1/5 do custo (avaliação 2026-12-01)
+    provas_ia_lote: int = 25
+    provas_ia_tempo_limite_s: int = 170   # roda em segundo plano; o flash levou 66 s num lote de 24
     # Inteligência (peça B da Fase 6): tudo desligado até a avaliação mandar ligar
     embeddings: bool = False
     modelo: str = "intfloat/multilingual-e5-small"
@@ -142,4 +146,7 @@ def carregar_settings(app_dir: Path, workspace: Path | None = None, estado_dir: 
         # Sem preço em [agente.precos], custo_brl usaria o preço do modelo do tutor sem avisar: melhor recusar
         raise ValueError(f"O modelo de leitura '{settings.importacao_ia_modelo}' não tem preço em [agente.precos] do "
                          "config.toml")
+    if settings.provas_ia_modelo not in settings.agente_precos:
+        raise ValueError(f"O modelo de classificação de provas '{settings.provas_ia_modelo}' não tem preço em "
+                         "[agente.precos] do config.toml")
     return settings

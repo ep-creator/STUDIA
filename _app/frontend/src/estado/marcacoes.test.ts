@@ -65,3 +65,11 @@ test('falha no último envio volta para a última marca gravada', async () => {
   await marcar(8, 'err')
   expect(marcaDe(8)).toBe('ok')
 })
+
+test('questão de prova (placar null) não apaga o placar da unidade', async () => {
+  estadoMateria.painel!.placar = { ...placarVazio, ok: 4, total: 10 }
+  vi.stubGlobal('fetch', vi.fn(async () => json(200, { placar: null })))
+  await marcar(99, 'err')
+  expect(marcaDe(99)).toBe('err')
+  expect(estadoMateria.painel?.placar?.ok).toBe(4)
+})

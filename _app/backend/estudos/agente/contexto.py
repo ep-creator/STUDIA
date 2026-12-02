@@ -95,13 +95,28 @@ def _secao_da_lista(con: sqlite3.Connection, lista_id: int):
         "ORDER BY ts.confirmado DESC, ts.confianca DESC, s.id LIMIT 1", (lista_id,)).fetchone()
 
 
+def _secao_da_questao(con: sqlite3.Connection, questao_id: int, lista_id: int, tipo: str):
+    if tipo == "prova":
+        return con.execute(
+            "SELECT s.id, s.codigo, s.titulo FROM questao_topico qt JOIN topico_secao ts ON ts.topico_id = qt.topico_id "
+            "JOIN secao_livro s ON s.id = ts.secao_id WHERE qt.questao_id = ? "
+            "ORDER BY ts.confirmado DESC, ts.confianca DESC, s.id LIMIT 1",
+            (questao_id,),
+        ).fetchone()
+    return _secao_da_lista(con, lista_id)
+
+
 def _de_questao(con: sqlite3.Connection, raiz: Path, questao_id: int, caminho: Path | None) -> list[Pedaco]:
-    q = con.execute("SELECT q.*, l.codigo AS lista_codigo, l.id AS lid FROM questao q JOIN lista l ON l.id = q.lista_id "
-                    "WHERE q.id = ?", (questao_id,)).fetchone()
+    q = con.execute(
+        "SELECT q.*, l.codigo AS lista_codigo, l.id AS lid, l.tipo FROM questao q JOIN lista l ON l.id = q.lista_id "
+        "WHERE q.id = ?", (questao_id,),
+    ).fetchone()
     if q is None:
         raise ValueError(f"questão {questao_id} não encontrada")
-    pedacos = [Pedaco(f"[Lista {q['lista_codigo']} #{q['rotulo']}]", q["enunciado_md"] or "(enunciado só no PDF da lista)")]
-    secao = _secao_da_lista(con, q["lid"])
+    rotulo_origem = f"Prova {q['lista_codigo']} #{q['rotulo']}" if q["tipo"] == "prova" else f"Lista {q['lista_codigo']} #{q['rotulo']}"
+    padrao_sem_texto = "(enunciado só no PDF da prova)" if q["tipo"] == "prova" else "(enunciado só no PDF da lista)"
+    pedacos = [Pedaco(f"[{rotulo_origem}]", q["enunciado_md"] or padrao_sem_texto)]
+    secao = _secao_da_questao(con, questao_id, q["lid"], q["tipo"])
     indice = _indice(con, raiz, caminho)
     if indice is None:
         pedacos.append(Pedaco("aviso", _AVISO_INDICE))
@@ -156,13 +171,16 @@ def _geral(con: sqlite3.Connection) -> list[Pedaco]:
         pedacos.append(Pedaco("[próxima prova]", f"{prova['descricao'] or 'Prova'} da {prova['numero']}ª unidade em "
                                                  f"{prova['data']} (hoje é {hoje})."))
     marcadas = con.execute(
-        "SELECT m.estado, l.codigo, q.rotulo, q.enunciado_md, s.codigo AS secao FROM marcacao m "
+        "SELECT m.estado, l.codigo, l.tipo, q.rotulo, q.enunciado_md, s.codigo AS secao FROM marcacao m "
         "JOIN questao q ON q.id = m.questao_id JOIN lista l ON l.id = q.lista_id "
         "LEFT JOIN lista_secao ls ON ls.lista_id = l.id LEFT JOIN secao_livro s ON s.id = ls.secao_id "
         "WHERE m.estado IN ('err', 'dub') ORDER BY l.codigo, q.ordem").fetchall()
     if marcadas:
-        linhas = [f"- Lista {m['codigo']} #{m['rotulo']} ({_NOMES_MARCA[m['estado']]}"
-                  f"{', seção ' + m['secao'] if m['secao'] else ''}): {(m['enunciado_md'] or '')[:120]}" for m in marcadas]
+        linhas = [
+            f"- {'Prova' if m['tipo'] == 'prova' else 'Lista'} {m['codigo']} #{m['rotulo']} ({_NOMES_MARCA[m['estado']]}"
+            f"{', seção ' + m['secao'] if m['secao'] else ''}): {(m['enunciado_md'] or '')[:120]}"
+            for m in marcadas
+        ]
         pedacos.append(Pedaco("[marcações]", "\n".join(linhas)))
     # o estado derivado, o mesmo da tela Hoje (a coluna `status` do tópico ninguém mais atualiza)
     unidade = prova["numero"] if prova else None

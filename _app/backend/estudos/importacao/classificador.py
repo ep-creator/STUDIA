@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from pathlib import PurePath
 
 from estudos.importacao.idioma import normalizar
 from estudos.importacao.parsers.calendario import dia_mes
@@ -17,6 +18,12 @@ _MARCADOR = re.compile(r"^[○◦•▪‣]")
 _NUMERADA = re.compile(r"^\d{1,3}\s*[.)]")
 _SECAO = re.compile(r"^secao \d+ \d+")
 _TITULO_PROVA = re.compile(r"\b(prova|exame|avaliacao)\b")
+_CABECALHO_PROVA_UFPE = re.compile(
+    r"\b(?:exercicio(?: escolar| de verificacao)?|(?:segunda|2[ao]?)\s*chamada|(?:exame\s+)?final(?:\s+de\b|\s*$))"
+)
+_NOME_ARQUIVO_PROVA = re.compile(
+    r"^(?:ee\d+|p\d+|2ch|final|\d+ava|\d+a?\s*exercicio|prova|exame|segunda\s+chamada)\b"
+)
 _SUMARIO_NUMERADO = re.compile(r"^\d+(\.\d+)*\s*[-–.]?\s+\S")
 _QUESTAO_PROVA = re.compile(r"^\d+\s*[oa]?\s*(problema|questao)\b")
 _PONTUACAO = re.compile(r"\(\s*\d+(?:[.,]\d+)?\s*pts?\s*\)")
@@ -29,7 +36,7 @@ class Classificacao:
     sinais: dict[str, float]
 
 
-def _pontuar(doc: DocumentoPdf) -> dict[str, float]:
+def _pontuar(doc: DocumentoPdf, nome_arquivo: str = "") -> dict[str, float]:
     texto = doc.texto(1, _PAGINAS_ANALISADAS)
     linhas = [l.strip() for l in texto.split("\n") if l.strip()]
     norm = [normalizar(l) for l in linhas]
@@ -77,17 +84,27 @@ def _pontuar(doc: DocumentoPdf) -> dict[str, float]:
     if doc.paginas and sum(1 for p in doc.paginas if p.largura > p.altura) / len(doc.paginas) >= 0.8:
         pontos["slides"] += 4
 
-    # Prova: título no topo, poucas páginas e questões (numeradas, "1º problema", itens com pontuação "(1,0 pt)")
+    # Prova: título UFPE/exame no topo, campo aluno+turma, nome do arquivo, poucas páginas e questões numeradas.
     questoes = numeradas + sum(1 for n in norm if _QUESTAO_PROVA.match(n)) + len(_PONTUACAO.findall(texto))
-    if any(_TITULO_PROVA.search(n) for n in norm[:8]) and questoes >= 3 and total < 10:
-        pontos["prova"] += 3
-        if "gabarito" in unidas or "solucao" in unidas:
+    topo = " ".join(norm[:12])
+    tem_cabecalho_prova = any((_TITULO_PROVA.search(n) or _CABECALHO_PROVA_UFPE.search(n)) for n in norm[:10])
+    tem_identificacao = "aluno" in topo and ("turma" in topo or "cpf" in topo or "matricula" in topo)
+    stem_norm = normalizar(PurePath(nome_arquivo).stem.replace("_", " ").replace("-", " ")) if nome_arquivo else ""
+    nome_prova = bool(stem_norm and _NOME_ARQUIVO_PROVA.match(stem_norm))
+    if total < 10 and (questoes >= 3 or (nome_prova and (tem_cabecalho_prova or tem_identificacao))):
+        if tem_cabecalho_prova:
+            pontos["prova"] += 3
+        if tem_identificacao:
             pontos["prova"] += 1
+        if "gabarito" in unidas or "solucao" in unidas or _PONTUACAO.search(texto):
+            pontos["prova"] += 1
+        if nome_prova:
+            pontos["prova"] += 2
     return pontos
 
 
 def classificar(doc: DocumentoPdf, nome_arquivo: str = "") -> Classificacao:
-    pontos = _pontuar(doc)
+    pontos = _pontuar(doc, nome_arquivo)
     ordenados = sorted(pontos.items(), key=lambda kv: kv[1], reverse=True)
     (melhor, p1), (_, p2) = ordenados[0], ordenados[1]
     if p1 == 0:

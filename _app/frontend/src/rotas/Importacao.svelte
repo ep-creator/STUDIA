@@ -1,13 +1,14 @@
 <script lang="ts">
   import { requisitar } from '../api/cliente'
   import { type PropostaCalendario, type PropostaLista, type PropostaLivro, type PropostaOutro,
-    type PropostaPrograma, type PropostaTurma, NOME_TIPO, propostaVazia } from '../api/proposta'
+    type PropostaPrograma, type PropostaProva, type PropostaTurma, NOME_TIPO, propostaVazia } from '../api/proposta'
   import type { ImportacaoSaida, Painel, ResumoImportacao } from '../api/tipos'
   import FilaImportacao from '../componentes/FilaImportacao.svelte'
   import PropostaCalendarioView from '../componentes/PropostaCalendario.svelte'
   import PropostaListaView from '../componentes/PropostaLista.svelte'
   import PropostaLivroView from '../componentes/PropostaLivro.svelte'
   import PropostaProgramaView from '../componentes/PropostaPrograma.svelte'
+  import PropostaProvaView from '../componentes/PropostaProva.svelte'
   import PropostaTurmaView from '../componentes/PropostaTurma.svelte'
   import CabecalhoProposta from '../componentes/CabecalhoProposta.svelte'
   import LerComIA from '../componentes/LerComIA.svelte'
@@ -156,6 +157,8 @@
         <PropostaCalendarioView proposta={imp.proposta as PropostaCalendario} alterar={alterar<PropostaCalendario>} {unidades} />
       {:else if imp.tipo === 'turma'}
         <PropostaTurmaView proposta={imp.proposta as PropostaTurma} alterar={alterar<PropostaTurma>} />
+      {:else if imp.tipo === 'prova'}
+        <PropostaProvaView proposta={imp.proposta as PropostaProva} alterar={alterar<PropostaProva>} />
       {:else}
         <p class="suave">{(imp.proposta as PropostaOutro).observacao}</p>
       {/if}

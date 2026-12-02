@@ -84,7 +84,9 @@ class ListaComQuestoes(TypedDict):
     id: int
     codigo: str
     titulo: str
-    unidade_id: int
+    unidade_id: int | None
+    tipo: str
+    semestre: str | None
     fonte_id: int | None
     liberacao: str
     ordem: int
@@ -180,7 +182,8 @@ class GrupoRevisar(TypedDict):
     lista_id: int
     lista_codigo: str
     lista_titulo: str
-    unidade: int
+    unidade: int | None
+    eh_prova: bool
     questoes: list[QuestaoRevisar]
 
 
@@ -277,7 +280,7 @@ class Indice(TypedDict):
 
 
 class Marcado(TypedDict):
-    placar: Placar
+    placar: Placar | None
 
 
 class FonteResumo(TypedDict):
@@ -475,3 +478,68 @@ class EstimativaIA(TypedDict):
     custo_estimado_brl: float
     pode: bool
     motivo: str | None                   # sem_chave, teto_atingido ou grande_demais
+
+
+class TopicoQuestaoProvaSaida(TypedDict):
+    id: int
+    titulo: str
+    unidade: int
+    origem: str
+    confianca: float | None
+
+
+class QuestaoProvaSaida(TypedDict):
+    id: int
+    rotulo: str
+    ordem: int
+    enunciado_md: str
+    pagina_pdf: int | None
+    topicos: list[TopicoQuestaoProvaSaida]
+    fora_ementa: bool
+    classificada: bool
+
+
+class ProvaSaida(TypedDict):
+    id: int
+    codigo: str
+    titulo: str
+    semestre: str | None
+    fonte_id: int | None
+    questoes: list[QuestaoProvaSaida]
+
+
+class TopicoCursoProvaSaida(TypedDict):
+    id: int
+    titulo: str
+    unidade: int
+    secao: SecaoVinculada | None
+
+
+class ProvasSaida(TypedDict):
+    provas: list[ProvaSaida]
+    topicos: list[TopicoCursoProvaSaida]
+    resolucoes: dict[str, Documento]
+    pendentes_classificacao: int
+    total_questoes: int
+
+
+class EstimativaProvasSaida(TypedDict):
+    questoes: int
+    lotes: int
+    custo_estimado_brl: float
+    pode: bool
+    motivo: str | None                   # sem_topicos, nada_para_classificar, sem_chave ou teto_atingido
+
+
+class ClassificacaoProvasEstado(TypedDict):
+    estado: str                          # nenhuma, classificando, pronto ou erro
+    lote_atual: int
+    total_lotes: int
+    classificadas: int
+    total_questoes: int
+    custo_brl: float
+    avisos: list[str]
+    erro: str | None
+    motivo: str | None
+    total_mes: float | None
+    teto: float | None

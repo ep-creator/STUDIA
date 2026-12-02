@@ -21,6 +21,7 @@ from estudos.importacao.parsers.calendario import CalendarioExtraido, extrair_ca
 from estudos.importacao.parsers.livro import extrair_livro
 from estudos.importacao.parsers.lista import extrair_listas
 from estudos.importacao.parsers.programa import TopicoExtraido, extrair_programa
+from estudos.importacao.parsers.prova import extrair_prova
 from estudos.importacao.parsers.turma import extrair_turma
 from estudos.importacao.pdf import DocumentoPdf, abrir_pdf
 from estudos.importacao.vinculo import Candidato, construir_idf, melhores, pontuar_com_motivo, semantica_de, unidade_majoritaria
@@ -269,6 +270,22 @@ def _propor_lista(doc: DocumentoPdf, nome: str) -> dict:
             "listas": propostas, "revisar": not propostas or bool(arquivo.avisos)}
 
 
+def _propor_prova(doc: DocumentoPdf, nome: str, pdf_path: Path | None = None) -> dict:
+    p = extrair_prova(doc, nome, pdf_path=pdf_path)
+    questoes = [
+        {"rotulo": q.rotulo, "pagina_pdf": q.pagina_pdf, "enunciado_md": q.enunciado_md}
+        for q in p.questoes
+    ]
+    return {
+        "codigo": p.codigo,
+        "titulo": p.titulo,
+        "semestre": p.semestre,
+        "questoes": questoes,
+        "avisos": p.avisos,
+        "revisar": (not questoes) or (p.semestre is None) or (not p.codigo),
+    }
+
+
 def _derivar_lista(con, proposta: dict, settings: Settings) -> None:
     sentido = _sentido(settings)
     principal = livros.principal(con)
@@ -309,7 +326,7 @@ def _derivar_lista(con, proposta: dict, settings: Settings) -> None:
                 numero, confianca = unidade_majoritaria(votos + votos_conteudos)
             item["unidade"] = {"numero": numero, "confianca": round(confianca, 4),
                                "revisar": numero is None or _revisar(confianca, settings)}
-        existente = con.execute("SELECT id FROM lista WHERE codigo = ?", (item["codigo"],)).fetchone()
+        existente = con.execute("SELECT id FROM lista WHERE codigo = ? AND tipo = 'lista'", (item["codigo"],)).fetchone()
         diff = None
         if existente:
             atuais = {q.rotulo for q in listas.listar_questoes(con, existente["id"])}
@@ -339,7 +356,7 @@ def derivar(con, tipo: str, proposta: dict, settings: Settings, fonte_id: int) -
 
 
 def propor(con, doc: DocumentoPdf, tipo: str, nome: str, settings: Settings, classificacao: Classificacao | None,
-           fonte_id: int) -> dict:
+           fonte_id: int, pdf_path: Path | None = None) -> dict:
     if classificacao is not None:
         base = {"classificacao": {"tipo": classificacao.tipo, "confianca": classificacao.confianca,
                                   "sinais": classificacao.sinais, "revisar": _revisar(classificacao.confianca, settings)}}
@@ -355,6 +372,8 @@ def propor(con, doc: DocumentoPdf, tipo: str, nome: str, settings: Settings, cla
         extraido = _propor_livro(doc, settings, nome)
     elif tipo == "lista":
         extraido = _propor_lista(doc, nome)
+    elif tipo == "prova":
+        extraido = _propor_prova(doc, nome, pdf_path=pdf_path)
     else:
         extraido = {"observacao": "Arquivo registrado; o conteúdo entra na busca."}
     return derivar(con, tipo, {**base, **extraido}, settings, fonte_id)
@@ -523,7 +542,7 @@ def receber_arquivo(con, raiz: Path, origem: Path, nome_original: str, settings:
         except BaseException:
             destino.unlink(missing_ok=True)
             raise
-    proposta = propor(con, doc, tipo, nome_original, settings, classificacao, fonte_id)
+    proposta = propor(con, doc, tipo, nome_original, settings, classificacao, fonte_id, pdf_path=origem)
     return importacoes.obter(con, importacoes.criar(con, fonte_id, tipo, proposta))
 
 
@@ -544,7 +563,8 @@ def reprocessar(con, raiz: Path, importacao_id: int, tipo: str, settings: Settin
                            imp.fonte_id)
     else:
         doc = abrir_pdf(caminho_seguro(raiz, fonte["caminho"]))
-        proposta = propor(con, doc, tipo, Path(fonte["caminho"]).name, settings, None, imp.fonte_id)
+        proposta = propor(con, doc, tipo, Path(fonte["caminho"]).name, settings, None, imp.fonte_id,
+                          pdf_path=caminho_seguro(raiz, fonte["caminho"]))
     with operacao(con, f"Marcar {Path(fonte['caminho']).name} como {tipo}", raiz) as op:
         _base.atualizar(op, "fonte", {"id": imp.fonte_id}, {"tipo": tipo})
     importacoes.atualizar_proposta(con, importacao_id, proposta, tipo)
@@ -671,7 +691,7 @@ def _aplicar_livro(op: Operacao, proposta: dict, fonte_id: int, resumo: dict) ->
         # Listas por seção confirmadas antes do livro têm o código da seção ("15.4") e ainda nenhuma seção ligada;
         # só códigos com ponto, para uma lista "1" (nome de arquivo) não virar o capítulo 1
         for lista in op.con.execute(
-            "SELECT id, codigo FROM lista WHERE id NOT IN (SELECT lista_id FROM lista_secao)"
+            "SELECT id, codigo FROM lista WHERE tipo = 'lista' AND id NOT IN (SELECT lista_id FROM lista_secao)"
         ).fetchall():
             if "." in lista["codigo"] and lista["codigo"] in ids:
                 listas.vincular_secao(op, lista["id"], ids[lista["codigo"]])
@@ -704,7 +724,7 @@ def _aplicar_lista(op: Operacao, proposta: dict, fonte_id: int, resumo: dict) ->
         if numero is None:
             raise DadoInvalido(f"Defina a unidade da lista {item['codigo']} antes de confirmar.")
         unidade_id = _unidade(op, int(numero))
-        existente = op.con.execute("SELECT id, fonte_id FROM lista WHERE codigo = ?", (item["codigo"],)).fetchone()
+        existente = op.con.execute("SELECT id, fonte_id FROM lista WHERE codigo = ? AND tipo = 'lista'", (item["codigo"],)).fetchone()
         if existente:
             lista_id = existente["id"]
             if existente["fonte_id"] is None:
@@ -735,6 +755,37 @@ def _aplicar_lista(op: Operacao, proposta: dict, fonte_id: int, resumo: dict) ->
             if t.get("aceito"):
                 listas.vincular_topico(op, lista_id, t["topico_id"])
                 resumo["vinculos"] += 1
+
+
+def _aplicar_prova(op: Operacao, proposta: dict, fonte_id: int, resumo: dict) -> None:
+    codigo = str(proposta.get("codigo") or "").strip()
+    titulo = str(proposta.get("titulo") or codigo).strip()
+    semestre = str(proposta["semestre"]).strip() if proposta.get("semestre") else None
+    questoes = proposta.get("questoes") or []
+    if not codigo:
+        raise DadoInvalido("Dê um código à prova antes de confirmar (por exemplo, EE1 26.1).")
+    if not questoes:
+        raise DadoInvalido("Nenhuma questão para importar nesta prova.")
+    existente = op.con.execute("SELECT id, fonte_id FROM lista WHERE codigo = ? AND tipo = 'prova'", (codigo,)).fetchone()
+    if existente:
+        lista_id = existente["id"]
+        listas.atualizar(op, lista_id, titulo=titulo, semestre=semestre, fonte_id=fonte_id)
+    else:
+        lista_id = listas.criar(op, codigo, titulo, None, liberacao="aberta", fonte_id=fonte_id,
+                                origem=ORIGEM, tipo="prova", semestre=semestre)
+        resumo["listas"] += 1
+    entradas = [
+        QuestaoEntrada(
+            rotulo=str(q["rotulo"]).strip(),
+            linha=1,
+            enunciado_md=str(q.get("enunciado_md") or ""),
+            pagina_pdf=q.get("pagina_pdf"),
+        )
+        for q in questoes
+    ]
+    antes = len(listas.listar_questoes(op.con, lista_id))
+    listas.sincronizar_questoes(op, lista_id, entradas)
+    resumo["questoes"] += max(0, len(listas.listar_questoes(op.con, lista_id)) - antes)
 
 
 def confirmar(con, raiz: Path, importacao_id: int, settings: Settings) -> dict:
@@ -770,4 +821,6 @@ def _aplicar(con, raiz: Path, imp: Importacao, fonte: dict, resumo: dict) -> Non
             _aplicar_livro(op, imp.proposta, imp.fonte_id, resumo)
         elif imp.tipo == "lista":
             _aplicar_lista(op, imp.proposta, imp.fonte_id, resumo)
+        elif imp.tipo == "prova":
+            _aplicar_prova(op, imp.proposta, imp.fonte_id, resumo)
         importacoes.marcar(con, imp.id, "confirmada")

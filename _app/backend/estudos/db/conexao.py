@@ -63,14 +63,28 @@ def aplicar_migracoes(con: sqlite3.Connection, pasta: Path = PASTA_MIGRACOES) ->
     arquivos = sorted(
         (int(m.group(1)), p) for p in pasta.glob("*.sql") if (m := _PADRAO_MIGRACAO.match(p.name))
     )
-    for versao, arquivo in arquivos:
-        if versao <= atual:
-            continue
-        with transacao(con):
-            for comando in _comandos(arquivo.read_text(encoding="utf-8")):
-                con.execute(comando)
-            con.execute(
-                "INSERT INTO schema_versao (versao, aplicada_em) VALUES (?, datetime('now'))", (versao,)
-            )
-        atual = versao
+    pendentes = [(versao, arquivo) for versao, arquivo in arquivos if versao > atual]
+    if not pendentes:
+        return atual
+    # Em SQLite, PRAGMA foreign_keys = OFF é ignorado dentro de transações: precisa desligar antes do BEGIN para que
+    # migrações que recriam tabelas (ex.: 0009) não acionem ON DELETE CASCADE, validando com foreign_key_check ao fim.
+    fk_ativo = bool(con.execute("PRAGMA foreign_keys").fetchone()[0])
+    desligar_fk = fk_ativo and not con.in_transaction
+    if desligar_fk:
+        con.execute("PRAGMA foreign_keys = OFF")
+    try:
+        for versao, arquivo in pendentes:
+            with transacao(con):
+                for comando in _comandos(arquivo.read_text(encoding="utf-8")):
+                    con.execute(comando)
+                erros = con.execute("PRAGMA foreign_key_check").fetchall()
+                if erros:
+                    raise sqlite3.IntegrityError(f"Violação de chave estrangeira na migração {versao}: {len(erros)} linha(s)")
+                con.execute(
+                    "INSERT INTO schema_versao (versao, aplicada_em) VALUES (?, datetime('now'))", (versao,)
+                )
+            atual = versao
+    finally:
+        if desligar_fk:
+            con.execute("PRAGMA foreign_keys = ON")
     return atual

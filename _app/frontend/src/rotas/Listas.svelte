@@ -5,6 +5,7 @@
   import EstadoVazio from '../componentes/EstadoVazio.svelte'
   import FaixaSessao from '../componentes/FaixaSessao.svelte'
   import GradeQuestoes from '../componentes/GradeQuestoes.svelte'
+  import ProvasAntigas from '../componentes/ProvasAntigas.svelte'
   import { avisar } from '../estado/avisos.svelte'
   import { marcaDe, marcar, SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
   import { consumirQuestao, pedido } from '../estado/pedido.svelte'
@@ -12,7 +13,9 @@
   import { digitando } from '../estado/ajuda.svelte'
   import { montarHash } from './rota'
 
-  let { painel, questao = null, sessao = null }: { painel: Painel; questao?: number | null; sessao?: number | null } = $props()
+  let { painel, questao = null, sessao = null, aba = null }: {
+    painel: Painel; questao?: number | null; sessao?: number | null; aba?: 'listas' | 'provas' | null
+  } = $props()
 
   // Hoje (ou a busca) pode ter pedido uma questão específica; se for de outra unidade, ela chega quando o painel dela
   // carregar, então o pedido só é consumido quando a questão aparece aqui
@@ -89,7 +92,7 @@
     .sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''))[0] ?? null)
 
   $effect(() => {
-    if (sessao !== null || questao !== null || painel.unidade === null) return
+    if (aba === 'provas' || sessao !== null || questao !== null || painel.unidade === null) return
     const s = sugerida
     if (!s || s.data !== isoDe(new Date()) || untrack(() => selecionada) !== null) return
     // troca o endereço sem empilhar no histórico (voltar não cai de novo na grade vazia) e avisa o roteador
@@ -123,6 +126,7 @@
   // ← → andam para a anterior e a próxima (as do cabeçalho da questão); N vai para a próxima ainda não feita
   const MARCA_TECLA: Record<string, Marca> = { '1': 'ok', '2': 'err', '3': 'dub', '0': null }
   function teclaPraticar(e: KeyboardEvent) {
+    if (aba === 'provas') return
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target)) return
     if (document.querySelector('[role="dialog"]')) return   // busca, ajuda ou IA abertas: as teclas são delas
     if (achada && e.key in MARCA_TECLA) {
@@ -158,10 +162,19 @@
 
 <svelte:window onkeydown={teclaPraticar} />
 
-{#if painel.listas.length === 0}
+<div class="topo-praticar">
+  <h1 class="titulo-tela">Praticar {#if painel.unidade !== null}<span class="suave">· {painel.unidade}ª unidade</span>{/if}</h1>
+  <nav class="subnav" aria-label="Modo de prática">
+    <a class:ativa={aba !== 'provas'} href={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'listas' })}>Listas</a>
+    <a class:ativa={aba === 'provas'} href={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'listas', aba: 'provas' })}>Provas antigas</a>
+  </nav>
+</div>
+
+{#if aba === 'provas'}
+  <ProvasAntigas {painel} {questao} />
+{:else if painel.listas.length === 0}
   <EstadoVazio texto="Nenhuma lista nesta unidade ainda." acao={{ rotulo: 'Importar listas', href: montarHash({ tela: 'importar', uid }) }} />
 {:else}
-  <h1 class="titulo-tela">Praticar <span class="suave">· {painel.unidade}ª unidade</span></h1>
   {#if sugerida && !daSessao}
     <p class="sugerida">
       <a class="acao-texto" href={montarHash({ tela: 'materia', uid, unidade: painel.unidade, area: 'listas', sessao: sugerida.id })}>
@@ -222,8 +235,13 @@
   /* na sessão, sem a grade: a questão sozinha, numa coluna de leitura */
   .so-questao { grid-template-columns: minmax(0, 54rem); }
   .so-questao .menu { border-left: 0; padding-left: 0; }
-  .titulo-tela { font-size: 2.2rem; margin: 0 0 0.5rem; }
+  .titulo-tela { font-size: 2.2rem; margin: 0; }
   .titulo-tela span { font-family: var(--fonte-texto); font-size: 1rem; }
+  .topo-praticar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1.5rem; margin-bottom: 0.7rem; }
+  .subnav { display: flex; gap: 1.2rem; font-size: 0.95rem; }
+  .subnav a { text-decoration: none; color: var(--suave); border-bottom: 1.5px solid transparent; padding-bottom: 2px; }
+  .subnav a:hover { color: var(--texto); }
+  .subnav a.ativa { color: var(--texto); border-bottom-color: var(--destaque); }
   .sugerida { margin: -0.2rem 0 0.8rem; font-size: 0.95rem; }
   .dica { margin: 0 0 0.3rem; font-family: var(--fonte-titulo); font-size: 1.3rem; }
   .voltar-grade { display: none; margin-bottom: 0.8rem; font-size: 0.92rem; }

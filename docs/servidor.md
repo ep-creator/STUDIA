@@ -256,6 +256,15 @@ Never edit a `materia.db` by hand.
   1. Stop `studia`.
   2. Restore the snapshot taken by the deploy into `/srv/studia`, then `chown -R 1000:1000 /srv/studia`.
   3. Start the previous image.
+  *(Important: always take a `/srv/studia` backup before deploying schema migrations that rebuild tables such as `0009_provas_antigas.sql`.)*
+
+### Past-Exam AI tagging settings (`[provas]`)
+
+In `_app/config.toml` (or `<estado_dir>/config.toml`):
+- `ia_modelo` (default `"gemini-3.8-flash"` — must have pricing in `[agente.precos]`). In the 2026-12-01 evaluation
+  (`docs/avaliacoes/2026-12-01-provas-ia.md`) Flash matched `gemini-4-neon` on all 24 GA questions at a fifth of the cost.
+- `ia_lote` (default `25` questions per text-only request)
+- `ia_tempo_limite_s` (default `170` seconds per batch; Flash took 66 s for 24 questions)
 
 ### Backups
 

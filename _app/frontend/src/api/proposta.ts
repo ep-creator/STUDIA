@@ -81,6 +81,17 @@ export type PropostaLista = {
   revisar: boolean
 }
 
+export type QuestaoProvaProposta = { rotulo: string; pagina_pdf: number | null; enunciado_md: string }
+export type PropostaProva = {
+  classificacao: Classificacao
+  codigo: string
+  titulo: string
+  semestre: string | null
+  questoes: QuestaoProvaProposta[]
+  avisos: string[]
+  revisar: boolean
+}
+
 export type PropostaOutro = { classificacao: Classificacao; observacao: string }
 
 export const TIPOS_ARQUIVO = ['programa', 'calendario', 'turma', 'livro', 'lista', 'slides', 'prova', 'anotacao', 'outro'] as const
@@ -117,6 +128,10 @@ export function propostaVazia(tipo: string, proposta: unknown): string | null {
     const t = p as unknown as PropostaTurma
     const algo = t.professor || t.email || t.horarios?.length || t.referencias?.length || t.criterios?.length
     return algo ? null : 'Não achei informações da turma neste arquivo.'
+  }
+  if (tipo === 'prova') {
+    const pv = p as unknown as PropostaProva
+    return pv.questoes?.length ? null : 'Não achei questões nesta prova.'
   }
   return null
 }

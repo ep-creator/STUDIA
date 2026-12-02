@@ -3,7 +3,7 @@ import sqlite3
 
 from estudos.erros import DadoInvalido, NaoEncontrado
 from estudos.historico import Operacao
-from estudos.modelos import LIBERACOES, LINHAS, ORIGENS, Lista, Questao, QuestaoEntrada, exigir_opcao
+from estudos.modelos import LIBERACOES, LINHAS, ORIGENS, TIPOS_LISTA, Lista, Questao, QuestaoEntrada, exigir_opcao
 from estudos.repos import _base
 
 # Regra da spec §5: manual tem precedência; em 'auto', abre quando algum tópico coberto já foi visto
@@ -23,7 +23,10 @@ SQL_ABERTA = """
         )
     END
 """
-_SELECT = f"SELECT l.id, l.codigo, l.titulo, l.unidade_id, l.fonte_id, l.liberacao, l.ordem, l.origem, ({SQL_ABERTA}) AS aberta FROM lista l"
+_SELECT = (
+    f"SELECT l.id, l.codigo, l.titulo, l.unidade_id, l.fonte_id, l.liberacao, l.ordem, l.origem, "
+    f"l.tipo, l.semestre, ({SQL_ABERTA}) AS aberta FROM lista l"
+)
 _CAMPOS_QUESTAO = ("linha", "enunciado_md", "expressao", "pagina_pdf", "figura", "chave_legada")
 
 
@@ -35,24 +38,31 @@ def criar(
     op: Operacao,
     codigo: str,
     titulo: str,
-    unidade_id: int,
+    unidade_id: int | None,
     liberacao: str = "auto",
     fonte_id: int | None = None,
     origem: str = "manual",
+    tipo: str = "lista",
+    semestre: str | None = None,
 ) -> int:
     exigir_opcao(liberacao, LIBERACOES, "liberação")
     exigir_opcao(origem, ORIGENS, "origem")
+    exigir_opcao(tipo, TIPOS_LISTA, "tipo")
     ordem = op.con.execute(
-        "SELECT coalesce(max(ordem), 0) + 1 FROM lista WHERE unidade_id = ?", (unidade_id,)
+        "SELECT coalesce(max(ordem), 0) + 1 FROM lista WHERE unidade_id IS ?", (unidade_id,)
     ).fetchone()[0]
     return _base.inserir(op, "lista", {
-        "codigo": codigo, "titulo": titulo, "unidade_id": unidade_id, "liberacao": liberacao,
-        "fonte_id": fonte_id, "ordem": ordem, "origem": origem,
+        "codigo": codigo, "titulo": titulo, "unidade_id": unidade_id, "tipo": tipo, "semestre": semestre,
+        "liberacao": liberacao, "fonte_id": fonte_id, "ordem": ordem, "origem": origem,
     })
 
 
 def listar(con: sqlite3.Connection, unidade_id: int) -> list[Lista]:
-    return [_lista(l) for l in con.execute(_SELECT + " WHERE l.unidade_id = ? ORDER BY l.ordem, l.id", (unidade_id,))]
+    return [
+        _lista(l) for l in con.execute(
+            _SELECT + " WHERE l.unidade_id = ? AND l.tipo = 'lista' ORDER BY l.ordem, l.id", (unidade_id,)
+        )
+    ]
 
 
 def obter(con: sqlite3.Connection, lista_id: int) -> Lista:
@@ -115,7 +125,7 @@ def sincronizar_questoes(op: Operacao, lista_id: int, questoes: list[QuestaoEntr
 
 def listar_questoes(con: sqlite3.Connection, lista_id: int) -> list[Questao]:
     return [
-        Questao(**{k: l[k] for k in Questao.__dataclass_fields__})
+        Questao(**{**{k: l[k] for k in Questao.__dataclass_fields__}, "fora_ementa": bool(l["fora_ementa"])})
         for l in con.execute("SELECT * FROM questao WHERE lista_id = ? ORDER BY ordem, id", (lista_id,))
     ]
 

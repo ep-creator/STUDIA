@@ -6,23 +6,27 @@
   import { API_BASE, requisitar, urlArquivo } from '../api/cliente'
   import { caminhoDaFonte } from '../estado/fontes'
   import { codigoQuebravel, semTituloRepetido } from '../apresentacao'
-  import type { Documento, DocumentoComCorpo, ExercicioLivro, Formula, ListaComQuestoes, Questao, SecaoVinculada } from '../api/tipos'
+  import type { Documento, DocumentoComCorpo, ExercicioLivro, Formula, SecaoVinculada } from '../api/tipos'
   import { erro } from '../estado/avisos.svelte'
   import { SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
   import { renderizarFormula } from '../markdown'
   import PainelIA from './PainelIA.svelte'
   import Markdown from './Markdown.svelte'
 
-  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
+  type ListaDetalhe = { codigo: string; titulo: string; fonte_id: number | null }
+  type QuestaoDetalhe = { id: number; rotulo: string; enunciado_md?: string; pagina_pdf?: number | null; linha?: number }
+
+  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], ehProva = false, onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
     uid: string
-    lista: ListaComQuestoes
-    questao: Questao
+    lista: ListaDetalhe
+    questao: QuestaoDetalhe
     marca: Marca
     secao: SecaoVinculada | null
     resolucao?: Documento | null
     resumo?: Documento | null   // o resumo da seção da lista: abre numa aba, para consultar sem sair da questão
     hrefResumo?: string         // o mesmo resumo na Biblioteca (para ler inteiro, com a largura toda)
     formulas?: Formula[]
+    ehProva?: boolean
     onmarcar: (questaoId: number, marca: Marca) => void
     onproxima?: () => void
     onanterior?: () => void
@@ -123,7 +127,7 @@
 
   // só a página, na largura da coluna: sem a barra e a coluna de miniaturas do leitor de PDF do navegador
   const pdf = (pagina: number) => `${urlArquivo(uid, secao!.caminho, pagina)}&toolbar=0&navpanes=0&view=FitH`
-  const paginaImagem = (pagina: number) => `${API_BASE}/api/materias/${encodeURIComponent(uid)}/fontes/${secao!.fonte_id}/pagina/${pagina}`
+  const paginaImagem = (pagina: number, fonteId = secao!.fonte_id) => `${API_BASE}/api/materias/${encodeURIComponent(uid)}/fontes/${fonteId}/pagina/${pagina}`
   const ehMovel = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && window.innerWidth <= 1024))
 
@@ -140,7 +144,7 @@
 <aside class="detalhe" aria-label="Questão selecionada">
   <header class="cabeca">
     <h2>{codigoQuebravel(lista.codigo)} #{questao.rotulo}</h2>
-    <span class="suave">{lista.titulo}{questao.linha === 2 ? ' · reforço' : ''}</span>
+    <span class="suave">{lista.titulo !== lista.codigo ? lista.titulo : ''}{questao.linha === 2 ? `${lista.titulo !== lista.codigo ? ' · ' : ''}reforço` : ''}</span>
     {#if onanterior || onproxima}
       <span class="passos">
         {#if onanterior}<button class="acao-texto" onclick={onanterior}>‹ Anterior</button>{/if}
@@ -154,13 +158,19 @@
       <figure class="recorte" class:carregando={recorteLista === 'tentando'}>
         {#key questao.id}
           <span class="papel"><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
-            alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF da lista${enunciado ? `: ${enunciado}` : ''}`}
+            alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF ${ehProva ? 'da prova' : 'da lista'}${enunciado ? `: ${enunciado}` : ''}`}
             onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></span>
         {/key}
         {#if pdfDaLista}
-          <figcaption class="suave">Lista · <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">lista inteira ↗</a></figcaption>
+          <figcaption class="suave">{ehProva ? 'Prova' : 'Lista'} · <a class="acao-texto" href={urlArquivo(uid, pdfDaLista)} target="_blank" rel="noopener">{ehProva ? 'prova inteira ↗' : 'lista inteira ↗'}</a></figcaption>
         {/if}
       </figure>
+    {:else if ehProva && daLista && lista.fonte_id !== null}
+      {#if enunciado}<Markdown texto={enunciado} />{/if}
+      <div class="folha-pagina"><img src={paginaImagem(questao.pagina_pdf ?? 1, lista.fonte_id)} alt={`Página ${questao.pagina_pdf ?? 1} da prova ${lista.codigo}`} /></div>
+      {#if pdfDaLista}
+        <p class="suave origem"><a class="acao-texto" href={urlArquivo(uid, pdfDaLista, questao.pagina_pdf ?? undefined)} target="_blank" rel="noopener">Abrir prova (PDF) ↗</a></p>
+      {/if}
     {:else if enunciado}
       <Markdown texto={enunciado} />
       {#if daLista && pdfDaLista}

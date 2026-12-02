@@ -119,6 +119,15 @@ das questões; à direita, a questão aberta:
   **Resposta do livro**, **Sua resolução** ou **Resolução da IA** (a gravada, escondida até você abrir a aba),
   **Resumo** da seção e **Fórmulas**.
 
+#### Provas antigas
+
+No topo de **Praticar**, a aba **Provas antigas** junta as provas anteriores da matéria (ex.: `EE1`, `EE2`, `EE3`, `2Ch`, `Final`), **das mais recentes para as mais antigas**:
+
+- **Importar de graça**: solte os PDFs das provas em **＋ Adicionar material**. O app divide cada prova em questões `1..N` no seu computador, sem gastar IA; quando tudo estiver certo, **Confirmar todos sem pendências** importa todas de uma vez. Provas escaneadas só com imagem ficam como referência na **Biblioteca** (**Guardar como referência**).
+- **Classificar pelos tópicos atuais**: em **Provas antigas**, clique em **Classificar com IA** para ligar as questões sem tópico aos tópicos do programa atual (em lotes de 25 questões, com estimativa antes e controle de teto). Questões cujo conteúdo não existe mais na ementa ficam marcadas como **Fora da ementa** em vez de serem forçadas em um tópico errado.
+- **Filtrar e estudar**: filtre por **Unidade / Tópico**, **Todas as unidades**, **Sem tópico** ou **Fora da ementa**, e marque **Só não feitas**. Antes da primeira classificação, a aba abre em **Sem tópico** para mostrar tudo o que foi importado. Na questão aberta você pode ajustar os chips de tópico ou marcar **fora da ementa** à mão (a IA não mexe mais nessas questões, nem no **Reclassificar todas**), usar ✓ / ✗ / ?, salvar resoluções e pedir ajuda **N1–N4**.
+- As questões de prova **não inflam** o placar nem as porcentagens das unidades e tópicos, mas as marcadas com **✗** ou **?** aparecem normalmente em **Hoje → Para revisar**.
+
 ### Plano
 
 Aulas, provas e as suas sessões de estudo numa linha do tempo. **+ sessão** cria uma sessão (data, foco e questões);

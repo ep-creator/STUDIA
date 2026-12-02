@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["importacao-ia"]:
         return _importacao_ia(argv[1:])
+    if argv[:1] == ["provas-ia"]:
+        return _provas_ia(argv[1:])
     parser = argparse.ArgumentParser(prog="estudos.avaliacao", description="Avalia a busca ou os vínculos de uma matéria contra o gabarito.")
     parser.add_argument("tipo", choices=["busca", "vinculos", "contexto"])
     parser.add_argument("--materia", required=True, help="nome da pasta da matéria (ex.: \"Calculo 2\")")
@@ -178,6 +180,42 @@ def _importacao_ia(argv: list[str]) -> int:
     if args.gravar:
         texto = f"# Avaliação da leitura com IA\n\n{resumo}\n\n{tabela}\n"
         print(f"gravado em {gravar(texto, WORKSPACE / 'docs' / 'avaliacoes', 'importacao-ia', datetime.date.today())}")
+    return 0
+
+
+def _provas_ia(argv: list[str]) -> int:
+    """Classificação em lote de provas reais de GA com a IA (gasta centavos: pergunte antes)."""
+    from estudos.agente.modelo import GeminiLeitor
+    from estudos.agente.segredos import ler_chave
+    from estudos.avaliacao.provas_ia import avaliar_modelo, carregar_gabarito, tabela_provas
+    parser = argparse.ArgumentParser(prog="estudos.avaliacao provas-ia",
+                                     description="Compara modelos na classificação de questões de provas antigas.")
+    parser.add_argument("--modelos", default="gemini-4-neon,gemini-3.8-flash", help="modelos separados por vírgula")
+    parser.add_argument("--gabarito", type=Path, default=GABARITOS / "provas_ga.toml")
+    parser.add_argument("--gravar", action="store_true", help="grava a tabela em docs/avaliacoes/")
+    args = parser.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
+    settings = carregar_settings(APP_DIR)
+    chave = ler_chave(settings.estado_dir)
+    if not chave:
+        print("sem chave do Gemini (configure no app ou em STUDIA_GEMINI_API_KEY)", file=sys.stderr)
+        return 2
+    if not args.gabarito.is_file():
+        print(f"gabarito não encontrado: {args.gabarito}", file=sys.stderr)
+        return 2
+    topicos_gab, casos = carregar_gabarito(args.gabarito, WORKSPACE)
+    modelos = [m.strip() for m in args.modelos.split(",") if m.strip()]
+    resultados = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        for nome in modelos:
+            leitor = GeminiLeitor(chave, nome, settings.provas_ia_tempo_limite_s)
+            resultados.append(avaliar_modelo(casos, topicos_gab, leitor, Path(temp), app_dir=APP_DIR))
+    tabela = tabela_provas(resultados)
+    resumo = f"{len(casos)} questões ({args.gabarito.name})"
+    print(f"{resumo}\n\n{tabela}")
+    if args.gravar:
+        texto = f"# Avaliação da classificação de provas antigas\n\n{resumo}\n\n{tabela}\n"
+        print(f"gravado em {gravar(texto, WORKSPACE / 'docs' / 'avaliacoes', 'provas-ia', datetime.date.today())}")
     return 0
 
 

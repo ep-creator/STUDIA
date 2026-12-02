@@ -9,6 +9,7 @@ export type Rota =
       tela: 'materia'; uid: string; unidade: number | null; area: Area
       topico?: number | null; questao?: number | null; documento?: number | null
       sessao?: number | null   // Praticar aberto por uma sessão do plano: anterior, próxima e N andam por ela
+      aba?: 'listas' | 'provas' | null
       pdf?: { id: number; pagina: number } | null   // Biblioteca com um PDF aberto (livro, lista…), na página
     }
   | { tela: 'importar' | 'historico'; uid: string }
@@ -23,10 +24,13 @@ export function analisarRota(hash: string): Rota {
   } catch {
     return INICIO   // endereço com escape inválido (favorito estragado): tela inicial em vez de quebrar
   }
-  const numSessao = Number(new URLSearchParams(consulta).get('sessao'))
+  const busca = new URLSearchParams(consulta)
+  const numSessao = Number(busca.get('sessao'))
   const comSessao = Number.isInteger(numSessao) && numSessao >= 1 ? { sessao: numSessao } : {}
-  const numPdf = Number(new URLSearchParams(consulta).get('pdf'))
-  const numPagina = Number(new URLSearchParams(consulta).get('p'))
+  const aba = busca.get('aba')
+  const comAba = aba === 'provas' ? { aba: 'provas' as const } : {}
+  const numPdf = Number(busca.get('pdf'))
+  const numPagina = Number(busca.get('p'))
   const comPdf = Number.isInteger(numPdf) && numPdf >= 1
     ? { pdf: { id: numPdf, pagina: Number.isInteger(numPagina) && numPagina >= 1 ? numPagina : 1 } } : {}
   if (partes[0] !== 'm' || !partes[1]) return INICIO
@@ -43,7 +47,7 @@ export function analisarRota(hash: string): Rota {
     const unidade = Number(partes[3])
     const area = partes[4] as Area
     if (Number.isInteger(unidade) && unidade >= 1 && AREAS.includes(area)) {
-      return { tela: 'materia', uid, unidade, area, ...(area === 'listas' ? comSessao : area === 'documentos' ? comPdf : {}) }
+      return { tela: 'materia', uid, unidade, area, ...(area === 'listas' ? { ...comSessao, ...comAba } : area === 'documentos' ? comPdf : {}) }
     }
   }
   // um item aberto tem endereço próprio: tópico (…/topicos/<id>), questão em Praticar (…/listas/<id>) e texto na
@@ -53,7 +57,7 @@ export function analisarRota(hash: string): Rota {
     const id = Number(partes[5])
     if (Number.isInteger(unidade) && unidade >= 1 && Number.isInteger(id) && id >= 1) {
       if (partes[4] === 'topicos') return { tela: 'materia', uid, unidade, area: 'topicos', topico: id }
-      if (partes[4] === 'listas') return { tela: 'materia', uid, unidade, area: 'listas', questao: id, ...comSessao }
+      if (partes[4] === 'listas') return { tela: 'materia', uid, unidade, area: 'listas', questao: id, ...comSessao, ...comAba }
       return { tela: 'materia', uid, unidade, area: 'documentos', documento: id }
     }
   }
@@ -67,9 +71,15 @@ export function montarHash(rota: Rota): string {
   if (rota.unidade === null) return base
   const id = rota.area === 'topicos' ? rota.topico : rota.area === 'listas' ? rota.questao : rota.area === 'documentos' ? rota.documento : null
   const item = id ? `/${id}` : ''
-  const sessao = rota.area === 'listas' && rota.sessao ? `?sessao=${rota.sessao}` : ''
-  const pdf = rota.area === 'documentos' && !id && rota.pdf ? `?pdf=${rota.pdf.id}${rota.pdf.pagina > 1 ? `&p=${rota.pdf.pagina}` : ''}` : ''
-  return `${base}/u/${rota.unidade}/${rota.area}${item}${sessao}${pdf}`
+  const params = new URLSearchParams()
+  if (rota.area === 'listas' && rota.sessao) params.set('sessao', String(rota.sessao))
+  if (rota.area === 'listas' && rota.aba === 'provas') params.set('aba', 'provas')
+  if (rota.area === 'documentos' && !id && rota.pdf) {
+    params.set('pdf', String(rota.pdf.id))
+    if (rota.pdf.pagina > 1) params.set('p', String(rota.pdf.pagina))
+  }
+  const q = params.toString()
+  return `${base}/u/${rota.unidade}/${rota.area}${item}${q ? `?${q}` : ''}`
 }
 
 /**

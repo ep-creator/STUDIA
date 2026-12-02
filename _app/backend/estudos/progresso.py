@@ -323,18 +323,35 @@ def pagina_topico(con: sqlite3.Connection, topico_id: int, hoje: date) -> dict:
 # ---------- revisar e próximos dias ----------
 
 def revisar(con: sqlite3.Connection) -> list[dict]:
-    """Questões com ✗ ou ? de todas as unidades, agrupadas por lista, na ordem das unidades e das listas."""
+    """Questões com ✗ ou ? de todas as unidades (e provas antigas), agrupadas por lista/unidade."""
     marcas = _marcacoes(con)
     enunciados = {l[0]: l[1] for l in con.execute("SELECT id, enunciado_md FROM questao")}
-    grupos: dict[int, dict] = {}
+    grupos: dict[tuple[bool, int, int | None], dict] = {}
     for q, d in _questoes(con).items():
         if marcas.get(q) not in ("err", "dub"):
             continue
-        g = grupos.setdefault(d["lista_id"], {
+        chave = (False, d["lista_id"], d["unidade"])
+        g = grupos.setdefault(chave, {
             "lista_id": d["lista_id"], "lista_codigo": d["lista_codigo"], "lista_titulo": d["lista_titulo"],
-            "unidade": d["unidade"], "questoes": [],
+            "unidade": d["unidade"], "eh_prova": False, "questoes": [],
         })
         g["questoes"].append({"id": q, "rotulo": d["rotulo"], "estado": marcas[q], "enunciado": _curto(enunciados.get(q, ""))})
+
+    for l in con.execute(
+        "SELECT q.id, q.rotulo, q.lista_id, q.enunciado_md, m.estado, "
+        "l.codigo AS lista_codigo, l.titulo AS lista_titulo, "
+        "(SELECT min(u.numero) FROM questao_topico qt JOIN topico t ON t.id = qt.topico_id "
+        "JOIN unidade u ON u.id = t.unidade_id WHERE qt.questao_id = q.id) AS unidade "
+        "FROM questao q JOIN lista l ON l.id = q.lista_id JOIN marcacao m ON m.questao_id = q.id "
+        "WHERE l.tipo = 'prova' AND m.estado IN ('err', 'dub') "
+        "ORDER BY coalesce(l.semestre, '') DESC, l.codigo, q.ordem, q.id"
+    ):
+        chave = (True, l["lista_id"], l["unidade"])
+        g = grupos.setdefault(chave, {
+            "lista_id": l["lista_id"], "lista_codigo": l["lista_codigo"], "lista_titulo": l["lista_titulo"],
+            "unidade": l["unidade"], "eh_prova": True, "questoes": [],
+        })
+        g["questoes"].append({"id": l["id"], "rotulo": l["rotulo"], "estado": l["estado"], "enunciado": _curto(l["enunciado_md"] or "")})
     return list(grupos.values())
 
 

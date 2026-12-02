@@ -40,7 +40,7 @@ export function marcar(questaoId: number, marca: Marca): Promise<void> {
     try {
       const r = await requisitar<Marcado>('PUT', `/api/materias/${uid}/marcacoes/${questaoId}`, { estado: marca })
       confirmadas.set(questaoId, marca)
-      if (estadoMateria.painel) estadoMateria.painel.placar = r.placar
+      if (estadoMateria.painel && r.placar) estadoMateria.painel.placar = r.placar
       if (ehUltima()) mostrar(questaoId, marca)
     } catch (e) {
       if (ehUltima()) mostrar(questaoId, confirmadas.get(questaoId) ?? null)
