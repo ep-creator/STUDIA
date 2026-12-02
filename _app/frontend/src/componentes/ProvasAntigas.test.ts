@@ -197,7 +197,7 @@ test('quantas foram feitas fica no título da prova (não como nota ao lado)', a
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await screen.findByRole('region', { name: 'Provas de 2026.1' })
   const codigo = screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.codigo')!
-  expect(codigo.getAttribute('title')).toBe('EE1 26.1 · 1 de 1 feitas')
+  expect(codigo.getAttribute('title')).toBe('EE1 26.1 · 1 de 1 feitas · fazer como simulado')
   expect(screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.placar')).toBeNull()
 })
 
@@ -289,4 +289,33 @@ test('com a questão ampliada, 1 2 3 marcam sem fechar', async () => {
   await waitFor(() => expect(within(caixa).getByTitle('Errei')).toHaveAttribute('aria-pressed', 'true'))
   expect(caixa).toBeInTheDocument()
   expect(within(caixa).getByRole('group', { name: 'Marcar' })).toBeInTheDocument()
+})
+
+test('"Mais cobrados" mostra também como você está no tópico', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
+  expect(within(inicio).getByRole('button', { name: /^Produto vetorial: em 1 de 1 provas; você acertou 1 de 1$/ })).toBeInTheDocument()
+})
+
+test('"Para revisar" junta as ✗ e ? por tópico; abrir uma entra no modo revisão', async () => {
+  finalNaPrimeiraUnidade()
+  estadoMateria.painel!.marcacoes['503'] = 'err'
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
+  expect(inicio).toHaveTextContent('Para revisar')
+  await userEvent.click(within(inicio).getByRole('button', { name: 'Final 25.2 #1, erro' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'Final 25.2 #1' })).toBeInTheDocument()
+  expect(grupoProvas()).toHaveTextContent('Revisando ✗ e ?')
+  await userEvent.click(screen.getByRole('button', { name: 'Parar de revisar' }))
+  expect(grupoProvas()).not.toHaveTextContent('Revisando')
+})
+
+test('o simulado começa pelo bloco do começo ou pelo código da prova no índice', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Fazer EE1 26.1 como simulado' }))
+  expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Sair sem salvar' }))
+  const inicio = screen.getByRole('region', { name: 'Por onde começar' })
+  await userEvent.click(within(inicio).getByRole('button', { name: /^EE1 26\.1/ }))
+  expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
 })

@@ -12,6 +12,7 @@
   import { citaSecao, codigoQuebravel, ordinal } from '../apresentacao'
   import DetalheQuestao from './DetalheQuestao.svelte'
   import Seletor from './Seletor.svelte'
+  import Simulado from './Simulado.svelte'
   import { digitando } from '../estado/ajuda.svelte'
   import { avisar, erro } from '../estado/avisos.svelte'
   import { marcaDe, marcar, SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
@@ -58,6 +59,7 @@
   let situacao = $state<Situacao>('todas')
   // filtro por tipo de prova (EE1, EE2, EE3, 2Ch, Final); o tópico vem dos "mais cobrados"
   let tipo = $state<string | null>(null)
+  let simulado = $state<ProvaSaida | null>(null)
   let selecionada = $state<number | null>(null)
   let menu = $state<HTMLElement>()
   let editandoTopicos = $state(false)
@@ -356,11 +358,51 @@
         provasCom.get(t.id)!.add(p.id)
       }
     }
+    const dominio = new Map<number, { total: number; ok: number; revisar: number }>()
+    for (const p of dados?.provas ?? []) for (const q of p.questoes) {
+      if (tipo !== null && tipoDaProva(p) !== tipo) continue
+      for (const t of q.topicos) if (idsUnidade.has(t.id)) {
+        const d = dominio.get(t.id) ?? { total: 0, ok: 0, revisar: 0 }
+        d.total++
+        if (marcaQ(q.id) === 'ok') d.ok++
+        else if (paraRevisar(q.id)) d.revisar++
+        dominio.set(t.id, d)
+      }
+    }
     return topicosDaUnidade
-      .map((t) => ({ id: t.id, titulo: legivel(t.titulo), provas: provasCom.get(t.id)?.size ?? 0, de: provasDaUnidade.size, revisar: porTopico.get(t.id)?.revisar ?? 0 }))
+      .map((t) => ({ id: t.id, titulo: legivel(t.titulo), provas: provasCom.get(t.id)?.size ?? 0, de: provasDaUnidade.size,
+        ...(dominio.get(t.id) ?? { total: 0, ok: 0, revisar: 0 }) }))
       .filter((t) => t.provas > 0)
       .sort((a, b) => b.provas - a.provas)
   })
+  const paraRevisarPorTopico = $derived.by(() => {
+    const grupos = new Map<number | null, { titulo: string; questoes: { id: number; rotulo: string; codigo: string; marca: Marca }[] }>()
+    for (const q of escopoOrdenado) {
+      if (!paraRevisar(q.id)) continue
+      const achadaQ = (dados?.provas ?? []).flatMap((p) => p.questoes.map((x) => ({ p, x }))).find((y) => y.x.id === q.id)
+      if (!achadaQ) continue
+      const t = achadaQ.x.topicos.find((tt) => tt.unidade === unidade) ?? achadaQ.x.topicos[0] ?? null
+      const chave = t?.id ?? null
+      const g = grupos.get(chave) ?? { titulo: t ? curto(legivel(t.titulo)) : 'Sem tópico', questoes: [] }
+      g.questoes.push({ id: q.id, rotulo: achadaQ.x.rotulo, codigo: achadaQ.p.codigo, marca: marcaQ(q.id) })
+      grupos.set(chave, g)
+    }
+    return [...grupos.entries()].map(([id, g]) => ({ id, ...g }))
+  })
+
+  // simulado: as provas mais recentes do recorte, começando pela do tipo desta unidade (EE3 na 3ª)
+  const sugestoesSimulado = $derived.by(() => {
+    const preferida = unidade !== null ? `EE${unidade}` : null
+    const provas = [...doEscopo.map((x) => x.prova)]
+      .sort((a, b) => (b.semestre ?? '').localeCompare(a.semestre ?? '') || ordemTipo(semSemestre(a)) - ordemTipo(semSemestre(b)))
+    return [...provas.filter((p) => tipoDaProva(p) === preferida), ...provas.filter((p) => tipoDaProva(p) !== preferida)].slice(0, 3)
+  })
+
+  function revisarQuestao(id: number) {
+    situacao = 'revisar'
+    selecionada = id
+  }
+
   const rotuloEscopo = $derived.by(() => {
     if (escopo === 'sem') return 'Sem tópico'
     if (escopo === 'fora') return 'Fora da ementa'
@@ -526,6 +568,10 @@
     <a class="acao-texto" href={montarHash({ tela: 'importar', uid })}>Importar provas →</a>
   </div>
 {:else}
+  {#if simulado}
+    <Simulado {uid} prova={simulado} onsair={() => (simulado = null)}
+      onabrir={(id) => { simulado = null; selecionada = id }} />
+  {:else}
   <div class="provas" class:com-aberta={!!achada}>
     <div class="barra">
       <div class="grupo" role="group" aria-label="Provas">
@@ -539,6 +585,14 @@
           <span class="opcao ativa extra">
             {escopo === 'sem' ? 'Sem tópico' : 'Fora da ementa'}
             <button class="fechar" aria-label="Voltar para a unidade" onclick={() => { escopo = 'unidade'; escopoAutomatico = false }}>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" /></svg>
+            </button>
+          </span>
+        {/if}
+        {#if situacao === 'revisar'}
+          <span class="opcao ativa extra">
+            Revisando ✗ e ?
+            <button class="fechar" aria-label="Parar de revisar" onclick={() => (situacao = 'todas')}>
               <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" /></svg>
             </button>
           </span>
@@ -606,7 +660,8 @@
                 {@const vis = new Set(x.visiveis.map((q) => q.id))}
                 {@const feitas = x.escopo.filter((q) => trabalhada(q.id)).length}
                 <div class="prova">
-                  <span class="codigo" title={`${p.codigo} · ${feitas} de ${x.escopo.length} feitas`}>{codigoQuebravel(semSemestre(p))}</span>
+                  <button class="codigo" title={`${p.codigo} · ${feitas} de ${x.escopo.length} feitas · fazer como simulado`}
+                    aria-label={`Fazer ${p.codigo} como simulado`} onclick={() => (simulado = p)}>{codigoQuebravel(semSemestre(p))}</button>
                   <span class="numeros">
                     {#each p.questoes as q (q.id)}
                       {#if vis.has(q.id) || (doEsc.has(q.id) && marcaQ(q.id))}
@@ -755,15 +810,49 @@
                 <div class="cobrados">
                   <h3 class="rotulo">Mais cobrados</h3>
                   <span class="rotulo cabeca-provas" title={`Em quantas das ${maisCobrados[0].de} provas o tópico caiu`}>provas</span>
+                  <span class="rotulo cabeca-voce" title="Suas questões do tópico: verde acertou, vermelho errou ou ficou em dúvida">você</span>
                   {#each maisCobrados as t (t.id)}
                     <button class="cobrado" class:ativo={topico === t.id} aria-pressed={topico === t.id} title={t.titulo}
-                      aria-label={`${t.titulo}: em ${t.provas} de ${t.de} provas`}
+                      aria-label={`${t.titulo}: em ${t.provas} de ${t.de} provas; você acertou ${t.ok} de ${t.total}`}
                       onclick={() => (topico = topico === t.id ? null : t.id)}>
                       <span class="nome">{curto(t.titulo)}</span>
                       <span class="frequencia" aria-hidden="true"><span style:width={`${(100 * t.provas) / t.de}%`}></span></span>
                       <span class="suave numeros-tab">{t.provas}</span>
+                      <span class="dominio" title={`${t.ok} certas · ${t.revisar} para revisar · ${t.total - t.ok - t.revisar} a fazer`}>
+                        <span class="fio-dominio" aria-hidden="true">
+                          <span class="feito" style:width={`${(100 * t.ok) / Math.max(1, t.total)}%`}></span>
+                          <span class="erros" style:width={`${(100 * t.revisar) / Math.max(1, t.total)}%`}></span>
+                        </span>
+                        <span class="suave numeros-tab">{t.ok}/{t.total}</span>
+                      </span>
                     </button>
                   {/each}
+                </div>
+              {/if}
+              {#if paraRevisarPorTopico.length}
+                <div class="bloco-revisar">
+                  <h3 class="rotulo">Para revisar</h3>
+                  {#each paraRevisarPorTopico as g (g.id ?? 'sem')}
+                    <div class="linha-revisar">
+                      <span class="nome-revisar" title={g.titulo}>{g.titulo}</span>
+                      <span class="questoes-revisar">
+                        {#each g.questoes as x (x.id)}
+                          <button class="questao {x.marca ?? ''}" aria-label={`${x.codigo} #${x.rotulo}, ${x.marca === 'err' ? 'erro' : 'dúvida'}`}
+                            onclick={() => revisarQuestao(x.id)}>{x.codigo} #{x.rotulo}</button>
+                        {/each}
+                      </span>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+              {#if sugestoesSimulado.length}
+                <div class="bloco-simulado">
+                  <h3 class="rotulo" title="Uma prova inteira, uma questão por vez, com o relógio; a correção é no fim">Simulado</h3>
+                  <span class="provas-simulado">
+                    {#each sugestoesSimulado as pr (pr.id)}
+                      <button class="acao-suave" onclick={() => (simulado = pr)}>{pr.codigo} <span class="suave">· {pr.questoes.length}</span></button>
+                    {/each}
+                  </span>
                 </div>
               {/if}
             {:else if escopo === 'unidade' && dados.pendentes_classificacao > 0}
@@ -776,6 +865,7 @@
       </div>
     </div>
   </div>
+  {/if}
 {/if}
 
 <style>
@@ -808,7 +898,7 @@
   .semestre h2 { grid-column: 1 / -1; margin: 1rem 0 0.1rem; font-weight: 400; }
   .semestre:first-child h2 { margin-top: 0; }
   .prova { display: contents; }
-  .codigo { font-family: var(--fonte-titulo); font-size: 1.05rem; max-width: 6.5rem; text-wrap: balance; overflow-wrap: anywhere; }
+  .codigo { padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font-family: var(--fonte-titulo); font-size: 1.05rem; max-width: 6.5rem; text-wrap: balance; overflow-wrap: anywhere; }
   .numeros { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; }
   /* número solto, como em GradeQuestoes: a marca pela cor e pelo traço embaixo; a questão aberta em negrito */
   .questao { min-width: 1.4rem; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; text-align: center; color: var(--suave); cursor: pointer; transition: color var(--transicao); }
@@ -837,8 +927,22 @@
   .revisar { font-size: 0.9rem; color: var(--err); }
   /* os tópicos que mais caem: uma linha cada, o nome cortado e os números à direita */
   /* tópico · barra de frequência · em quantas provas: uma linha cada, sem frase */
-  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 1.6rem; align-items: center; gap: 0.35rem 0.9rem; width: min(30rem, 100%); font-size: 0.95rem; }
-  .cobrados h3 { grid-column: 1 / 3; margin: 0 0 0.1rem; font-weight: 400; }
+  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) 4rem 1.6rem 6.5rem; align-items: center; gap: 0.35rem 0.8rem; width: min(42rem, 100%); font-size: 0.95rem; }
+  .cobrados h3 { grid-column: 1 / 2; margin: 0 0 0.1rem; font-weight: 400; }
+  .cabeca-provas { grid-column: 2 / 4; }
+  .cabeca-voce { grid-column: 4; }
+  .dominio { display: flex; align-items: center; gap: 0.5rem; }
+  .fio-dominio { flex: 1; height: 3px; display: flex; background: var(--fio); border-radius: 2px; overflow: hidden; }
+  .fio-dominio .feito { background: var(--ok); }
+  .fio-dominio .erros { background: var(--err); }
+  .bloco-revisar { display: grid; gap: 0.35rem; width: min(42rem, 100%); }
+  .bloco-revisar h3, .bloco-simulado h3 { margin: 0 0 0.1rem; font-weight: 400; }
+  .linha-revisar { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.9rem; align-items: baseline; font-size: 0.92rem; }
+  .nome-revisar { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .questoes-revisar { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+  .questoes-revisar .questao { min-width: 0; font-size: 0.92rem; }
+  .bloco-simulado { display: grid; gap: 0.4rem; }
+  .provas-simulado { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .cabeca-provas { text-align: right; }
   .frequencia { display: block; height: 3px; border-radius: 2px; background: var(--fio); overflow: hidden; }
   .frequencia span { display: block; height: 100%; background: color-mix(in srgb, var(--texto) 55%, transparent); }
@@ -846,7 +950,7 @@
   .cobrado .numeros-tab { text-align: right; }
   .cobrado { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: 0; border: 0; background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
   @media (max-width: 640px) {
-    .cobrados { grid-template-columns: minmax(0, 1fr) 3.5rem 1.4rem; column-gap: 0.6rem; }
+    .cobrados { grid-template-columns: minmax(0, 1fr) 3rem 1.4rem 4.5rem; column-gap: 0.6rem; }
   }
   .cobrado.ativo .nome { text-decoration-color: var(--destaque); font-weight: 500; }
   .cobrado .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
