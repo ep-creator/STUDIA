@@ -411,10 +411,11 @@
 :root[data-tema]:not([data-tema^='editorial-']) body {
   background: transparent;
 }
-/* o que fica preso por cima do conteúdo que rola (o campo da IA) não pinta um retângulo de cor lisa sobre o degradê:
-   quase transparente, com o que passa por baixo desfocado */
+/* o campo da IA, preso ao pé da coluna: parado no lugar não pinta nada (uma cor lisa virava um retângulo sobre
+   o degradê); com conversa rolando por baixo, um véu desfocado esconde o texto que passa */
 :root[data-tema]:not([data-tema^='editorial-']) {
-  --fundo-preso: color-mix(in srgb, var(--fundo) 30%, transparent);
+  --fundo-solto: transparent;
+  --fundo-preso: color-mix(in srgb, var(--fundo) 60%, transparent);
   --desfoque-preso: blur(16px);
 }
 :root[data-tema]:not([data-tema^='editorial-']) {
