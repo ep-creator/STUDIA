@@ -298,19 +298,20 @@ test('com a questão ampliada, 1 2 3 marcam sem fechar', async () => {
   expect(within(caixa).getByRole('group', { name: 'Marcar' })).toBeInTheDocument()
 })
 
-test('"Mais cobrados" mostra também como você está no tópico', async () => {
+test('"Mais cobrados": o tópico e um número só (feitas/total); a frequência fica no título', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
-  expect(within(inicio).getByRole('button', { name: /^Produto vetorial: em 1 de 1 provas; você acertou 1 de 1$/ })).toBeInTheDocument()
+  const linha = within(inicio).getByRole('button', { name: /^Produto vetorial: caiu em 1 de 1 provas; você fez 1 de 1$/ })
+  expect(linha).toHaveTextContent(/^Produto vetorial\s*1\/1$/)
+  expect(inicio).not.toHaveTextContent(/provas|você/i)
 })
 
-test('"Para revisar" junta as ✗ e ? por tópico; abrir uma entra no modo revisão', async () => {
+test('"N para revisar" abre a primeira ✗ e entra no modo revisão', async () => {
   finalNaPrimeiraUnidade()
   estadoMateria.painel!.marcacoes['503'] = 'err'
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
-  expect(inicio).toHaveTextContent('Para revisar')
-  await userEvent.click(within(inicio).getByRole('button', { name: 'Final 25.2 #1, erro' }))
+  await userEvent.click(within(inicio).getByRole('button', { name: '1 para revisar' }))
   expect(await screen.findByRole('heading', { level: 2, name: 'Final 25.2 #1' })).toBeInTheDocument()
   expect(grupoProvas()).toHaveTextContent('Revisando ✗ e ?')
   await userEvent.click(screen.getByRole('button', { name: 'Parar de revisar' }))
@@ -323,7 +324,7 @@ test('o simulado começa pelo bloco do começo ou pelo código da prova no índi
   expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
   const inicio = screen.getByRole('region', { name: 'Por onde começar' })
-  await userEvent.click(within(inicio).getByRole('button', { name: /^EE1 26\.1/ }))
+  await userEvent.click(within(inicio).getByRole('button', { name: 'Simulado EE1 26.1' }))
   expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
 })
 
@@ -365,29 +366,26 @@ test('"Todas" limpa o tópico escolhido e o título diz o tipo de prova', async 
   expect(within(screen.getByRole('region', { name: 'Por onde começar' })).getByRole('heading', { level: 2 })).toHaveTextContent('· EE1')
 })
 
-test('os simulados feitos aparecem com a data, a nota e o tempo', async () => {
+test('o histórico de simulados fica fechado; aberto, mostra a data e a nota', async () => {
   simuladosFeitos = [{ id: 1, titulo: 'EE3 26.1', feito_em: '2026-12-01T20:00:00', duracao_s: 3120, questoes: 5,
     acertos: 3, erros: 1, duvidas: 1, nota: 6.5, questao_ids: [501] }]
   render(ProvasAntigas, { painel: estadoMateria.painel! })
-  const feitos = await screen.findByRole('list', { name: 'Simulados feitos' })
+  await userEvent.click(await screen.findByRole('button', { name: 'histórico (1)' }))
+  const feitos = screen.getByRole('list', { name: 'Simulados feitos' })
   expect(feitos).toHaveTextContent('01/12')
   expect(feitos).toHaveTextContent('6,5')
-  expect(feitos).toHaveTextContent('3 ✓ de 5 · 52 min')
   // a linha abre as questões daquele simulado
   await userEvent.click(within(feitos).getByRole('button', { name: /EE3 26\.1/ }))
   expect(within(feitos).getByRole('button', { name: 'EE1 26.1 #1, acerto' })).toBeInTheDocument()
 })
 
-test('a prova já feita em simulado vai para o fim das sugestões, com a nota', async () => {
+test('a sugestão de simulado é a prova que você ainda não fez como simulado', async () => {
   respostaProvas = dadosProvas()
   respostaProvas.provas[1].questoes[0].topicos = [{ id: 1, titulo: 'Produto vetorial', unidade: 1, origem: 'agente', confianca: 0.9 }]
   simuladosFeitos = [{ id: 1, titulo: 'EE1 26.1', feito_em: '2026-12-01T20:00:00', duracao_s: 40, questoes: 2,
     acertos: 1, erros: 1, duvidas: 0, nota: 3.4, questao_ids: [501] }]
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
-  await within(inicio).findByText(/feito, 3,4/)
-  const sugestoes = within(inicio).getAllByRole('button', { name: /^(EE1 26\.1|Final 25\.2) ·/ }).map((b) => b.textContent)
-  expect(sugestoes[0]).toMatch(/^Final 25\.2/)
-  expect(sugestoes[1]).toMatch(/^EE1 26\.1.*feito, 3,4/)
-  expect(within(inicio).getByRole('list', { name: 'Simulados feitos' })).toHaveTextContent('40 s')
+  expect(await within(inicio).findByRole('button', { name: 'Simulado Final 25.2' })).toBeInTheDocument()
+  expect(within(inicio).queryByRole('button', { name: 'Simulado EE1 26.1' })).toBeNull()
 })
