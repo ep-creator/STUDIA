@@ -551,6 +551,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materias/{materia_uid}/provas/simulados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Simulados */
+        get: operations["listar_simulados_api_materias__materia_uid__provas_simulados_get"];
+        put?: never;
+        /** Registrar Simulado */
+        post: operations["registrar_simulado_api_materias__materia_uid__provas_simulados_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materias/{materia_uid}/sessoes": {
         parameters: {
             query?: never;
@@ -2468,6 +2486,55 @@ export interface components {
             /** Codigo */
             codigo: string;
         };
+        /** SimuladoEntrada */
+        SimuladoEntrada: {
+            /** Titulo */
+            titulo: string;
+            /** Duracao S */
+            duracao_s: number;
+            /** Questao Ids */
+            questao_ids: number[];
+            /**
+             * Acertos
+             * @default 0
+             */
+            acertos: number;
+            /**
+             * Erros
+             * @default 0
+             */
+            erros: number;
+            /**
+             * Duvidas
+             * @default 0
+             */
+            duvidas: number;
+            /** Nota */
+            nota?: number | null;
+        };
+        /** SimuladoSaida */
+        SimuladoSaida: {
+            /** Id */
+            id: number;
+            /** Titulo */
+            titulo: string;
+            /** Feito Em */
+            feito_em: string;
+            /** Duracao S */
+            duracao_s: number;
+            /** Questoes */
+            questoes: number;
+            /** Acertos */
+            acertos: number;
+            /** Erros */
+            erros: number;
+            /** Duvidas */
+            duvidas: number;
+            /** Nota */
+            nota: number | null;
+            /** Questao Ids */
+            questao_ids: number[];
+        };
         /** SugestaoSecao */
         SugestaoSecao: {
             /** Secao Id */
@@ -3870,6 +3937,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listar_simulados_api_materias__materia_uid__provas_simulados_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimuladoSaida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    registrar_simulado_api_materias__materia_uid__provas_simulados_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                materia_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimuladoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimuladoSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

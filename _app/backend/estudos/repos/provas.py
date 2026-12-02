@@ -2,6 +2,7 @@
 
 import dataclasses
 import datetime
+import json
 import sqlite3
 
 from estudos.erros import DadoInvalido, NaoEncontrado
@@ -202,3 +203,45 @@ def aplicar_classificacao_ia(
         "UPDATE questao SET fora_ementa = ?, topicos_classificados_em = ?, classificacao_origem = 'agente' WHERE id = ?",
         (1 if (fora_ementa and not unicos) else 0, agora, questao_id),
     )
+
+
+# ---------- simulados feitos
+
+def _simulado(l: sqlite3.Row) -> dict:
+    return {
+        "id": l["id"], "titulo": l["titulo"], "feito_em": l["feito_em"], "duracao_s": l["duracao_s"],
+        "questoes": l["questoes"], "acertos": l["acertos"], "erros": l["erros"], "duvidas": l["duvidas"],
+        "nota": l["nota"], "questao_ids": json.loads(l["questao_ids"]),
+    }
+
+
+def listar_simulados(con: sqlite3.Connection, limite: int = 10) -> list[dict]:
+    """Os simulados feitos, do mais recente para o mais antigo."""
+    return [_simulado(l) for l in con.execute("SELECT * FROM simulado ORDER BY feito_em DESC, id DESC LIMIT ?", (limite,))]
+
+
+def registrar_simulado(op: Operacao, titulo: str, duracao_s: int, questao_ids: list[int], acertos: int, erros: int,
+                       duvidas: int, nota: float | None) -> dict:
+    """Guarda um simulado terminado (vai para o histórico: Desfazer tira)."""
+    titulo = titulo.strip()
+    if not titulo:
+        raise DadoInvalido("O simulado precisa de um título")
+    ids = list(dict.fromkeys(questao_ids))
+    if not ids:
+        raise DadoInvalido("O simulado precisa de pelo menos uma questão")
+    if duracao_s < 0 or min(acertos, erros, duvidas) < 0 or acertos + erros + duvidas > len(ids):
+        raise DadoInvalido("Contagens do simulado inválidas")
+    if nota is not None and not 0 <= nota <= 10:
+        raise DadoInvalido("A nota do simulado vai de 0 a 10")
+    marcas = ",".join("?" * len(ids))
+    achadas = op.con.execute(
+        f"SELECT count(*) FROM questao q JOIN lista l ON l.id = q.lista_id WHERE l.tipo = 'prova' AND q.id IN ({marcas})", ids,
+    ).fetchone()[0]
+    if achadas != len(ids):
+        raise DadoInvalido("O simulado tem questões que não são de provas antigas desta matéria")
+    sid = _base.inserir(op, "simulado", {
+        "titulo": titulo, "feito_em": datetime.datetime.now().isoformat(timespec="seconds"), "duracao_s": duracao_s,
+        "questoes": len(ids), "acertos": acertos, "erros": erros, "duvidas": duvidas,
+        "nota": None if nota is None else round(nota, 1), "questao_ids": json.dumps(ids),
+    })
+    return _simulado(op.con.execute("SELECT * FROM simulado WHERE id = ?", (sid,)).fetchone())

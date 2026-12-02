@@ -122,3 +122,30 @@ def test_api_provas_classificacao_segundo_plano_concorrencia_e_erro(tmp_path):
             break
         time.sleep(0.05)
     assert estado2["estado"] == "erro" and estado2["motivo"] == "indisponivel"
+
+
+def test_api_simulados_registra_e_lista_mais_recente_primeiro(tmp_path):
+    _, settings, uid, _, q_ids = _setup_workspace(tmp_path)
+    cliente = TestClient(create_app(settings), base_url="http://127.0.0.1:8790")
+    assert cliente.get(f"/api/materias/{uid}/provas/simulados").json() == []
+
+    corpo = {"titulo": "EE1 26.1", "duracao_s": 3120, "questao_ids": [q_ids["1"], q_ids["2"]],
+             "acertos": 1, "erros": 1, "duvidas": 0, "nota": 5.5}
+    r = cliente.post(f"/api/materias/{uid}/provas/simulados", json=corpo)
+    assert r.status_code == 200
+    salvo = r.json()
+    assert salvo["titulo"] == "EE1 26.1" and salvo["questoes"] == 2 and salvo["nota"] == 5.5
+    assert salvo["feito_em"]
+
+    cliente.post(f"/api/materias/{uid}/provas/simulados", json={**corpo, "titulo": "Montado · 2 questões", "nota": None})
+    lista = cliente.get(f"/api/materias/{uid}/provas/simulados").json()
+    assert [s["titulo"] for s in lista] == ["Montado · 2 questões", "EE1 26.1"]
+
+    # questão que não é de prova antiga, nota fora de 0..10 e contagens que não batem → 422
+    assert cliente.post(f"/api/materias/{uid}/provas/simulados", json={**corpo, "questao_ids": [9999]}).status_code == 422
+    assert cliente.post(f"/api/materias/{uid}/provas/simulados", json={**corpo, "nota": 11}).status_code == 422
+    assert cliente.post(f"/api/materias/{uid}/provas/simulados", json={**corpo, "acertos": 3}).status_code == 422
+
+    # fica no histórico: desfazer tira o último
+    cliente.post(f"/api/materias/{uid}/historico/desfazer")
+    assert [s["titulo"] for s in cliente.get(f"/api/materias/{uid}/provas/simulados").json()] == ["EE1 26.1"]

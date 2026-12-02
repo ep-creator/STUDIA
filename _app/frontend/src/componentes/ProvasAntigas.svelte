@@ -7,7 +7,7 @@
   import { requisitar } from '../api/cliente'
   import type {
     ClassificacaoProvasEstado, Documento, EstimativaProvasSaida, Painel, ProvaSaida,
-    ProvasSaida, QuestaoProvaSaida,
+    ProvasSaida, QuestaoProvaSaida, SimuladoSaida,
   } from '../api/tipos'
   import { citaSecao, codigoQuebravel, ordinal } from '../apresentacao'
   import DetalheQuestao from './DetalheQuestao.svelte'
@@ -59,8 +59,45 @@
   let situacao = $state<Situacao>('todas')
   // filtro por tipo de prova (EE1, EE2, EE3, 2Ch, Final); o tópico vem dos "mais cobrados"
   let tipo = $state<string | null>(null)
-  let simulado = $state<{ titulo: string; itens: ItemSimulado[] } | null>(null)
-  const daProva = (p: ProvaSaida) => ({ titulo: p.codigo, itens: p.questoes.map((q) => ({ id: q.id, rotulo: q.rotulo, codigo: p.codigo })) })
+  type SimuladoAberto = { titulo: string; itens: ItemSimulado[] }
+  let simulado = $state<SimuladoAberto | null>(null)
+  let mostrarSimulado = $state(true)
+  let simulados = $state<SimuladoSaida[]>([])
+  const chaveItens = () => `studia.simulado.itens.${uid}`
+  const chaveAndamento = $derived(`studia.simulado.andamento.${uid}`)
+
+  // pontos da questão no enunciado: "(2,0) Considere…" ou itens "a) (1,0) … b) (1,5)"; se o total vem antes das
+  // partes ("(2,5) … (1,0) a) … (1,5) b)"), vale o total
+  function pontosDe(texto: string): number | null {
+    const v = [...texto.matchAll(/(?:^|\s|[a-z]\)\s*)\((\d{1,2},\d{1,2})\)/g)]
+      .map((m) => Number(m[1].replace(',', '.'))).filter((x) => x > 0 && x <= 10)
+    if (!v.length) return null
+    const resto = v.slice(1).reduce((a, b) => a + b, 0)
+    const soma = v.length > 1 && Math.abs(v[0] - resto) < 0.01 ? v[0] : v.reduce((a, b) => a + b, 0)
+    return soma <= 10 ? Math.round(soma * 10) / 10 : null
+  }
+  const topicoDe = (q: QuestaoProvaSaida) => {
+    const t = q.topicos.find((x) => x.unidade === unidade) ?? q.topicos[0]
+    return t ? curto(legivel(t.titulo)) : q.fora_ementa ? 'Fora da ementa' : 'Sem tópico'
+  }
+  const itemDe = (p: ProvaSaida, q: QuestaoProvaSaida): ItemSimulado =>
+    ({ id: q.id, rotulo: q.rotulo, codigo: p.codigo, pontos: pontosDe(q.enunciado_md ?? ''), topico: topicoDe(q) })
+  const daProva = (p: ProvaSaida): SimuladoAberto => ({ titulo: p.codigo, itens: p.questoes.map((q) => itemDe(p, q)) })
+
+  function iniciarSimulado(s: SimuladoAberto) {
+    selecionada = null
+    try {
+      sessionStorage.removeItem(chaveAndamento)   // um simulado novo começa do zero
+      sessionStorage.setItem(chaveItens(), JSON.stringify(s))
+    } catch { /* sem armazenamento: só não sobrevive a recarregar */ }
+    simulado = s
+    mostrarSimulado = true
+  }
+  function fecharSimulado() {
+    try { sessionStorage.removeItem(chaveItens()) } catch { /* nada guardado */ }
+    simulado = null
+    mostrarSimulado = true
+  }
 
   // simulado montado: os tópicos que caem NESTA prova (o programa de cada semestre muda), quantas questões
   let montando = $state(false)
@@ -108,6 +145,15 @@
     if (uid !== u) return
     untrack(() => ajustarEscopoInicial(p))
     dados = p
+    untrack(() => {
+      if (simulado) return
+      try {
+        const guardado = JSON.parse(sessionStorage.getItem(chaveItens()) ?? 'null') as SimuladoAberto | null
+        if (guardado?.itens?.length) { simulado = guardado; mostrarSimulado = true }
+      } catch { /* nada guardado */ }
+    })
+    requisitar<SimuladoSaida[]>('GET', `/api/materias/${encodeURIComponent(u)}/provas/simulados`)
+      .then((l) => { if (uid === u && Array.isArray(l)) simulados = l }, () => {})
     if (est !== null) estimativa = est
   }
 
@@ -346,7 +392,7 @@
   })
   const provaJaFoi = $derived(!!provaDaUnidade && provaDaUnidade.data < hojeISO)
 
-  const contagemFora = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => q.fora_ementa).length, 0))
+  const contagemFora = $derived((dados?.provas ?? []).reduce((n, p) => n + (tipo !== null && tipoDaProva(p) !== tipo ? 0 : p.questoes.filter((q) => q.fora_ementa).length), 0))
   const contagemSem = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => !q.fora_ementa && q.topicos.length === 0).length, 0))
 
   const topicosDaUnidade = $derived(painel.topicos)
@@ -448,7 +494,7 @@
         if (c && !usadas.has(c.q.id) && escolhidas.length < quantos) { escolhidas.push(c); usadas.add(c.q.id) }
       }
     }
-    return { total: cand.length, itens: escolhidas.map(({ p, q }) => ({ id: q.id, rotulo: q.rotulo, codigo: p.codigo })) }
+    return { total: cand.length, itens: escolhidas.map(({ p, q }) => itemDe(p, q)) }
   })
   const topicosPorUnidade = $derived.by(() => {
     const g = new Map<number, { id: number; titulo: string; unidade: number }[]>()
@@ -464,12 +510,13 @@
     selecionada = id
   }
 
+  const semFiltro = $derived(tipo === null && topico === null && situacao === 'todas' && escopo === 'unidade')
   const rotuloEscopo = $derived.by(() => {
     if (escopo === 'sem') return 'Sem tópico'
     if (escopo === 'fora') return 'Fora da ementa'
     const t = topico !== null ? topicosDaUnidade.find((x) => x.id === topico) : null
     const tt = topico !== null ? (dados?.topicos ?? []).find((x) => x.id === topico) : null
-    if (t || tt) return legivel((t ?? tt)!.titulo)
+    if (t || tt) return curto(legivel((t ?? tt)!.titulo))
     if (escopo === 'todas') return 'Todas as unidades'
     if (unidade === null) return 'Esta unidade'
     return provaJaFoi ? `Questões da ${ordinal(unidade)} unidade` : `Para a prova da ${ordinal(unidade)} unidade`
@@ -560,6 +607,7 @@
   }
 
   function tecla(e: KeyboardEvent) {
+    if (simulado && mostrarSimulado) return
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target)) return
     if (document.querySelector('[role="dialog"]')) return
     const MARCA_TECLA: Record<string, Marca> = { '1': 'ok', '2': 'err', '3': 'dub', '0': null }
@@ -629,15 +677,18 @@
     <a class="acao-texto" href={montarHash({ tela: 'importar', uid })}>Importar provas →</a>
   </div>
 {:else}
-  {#if simulado}
-    <Simulado {uid} titulo={simulado.titulo} itens={simulado.itens} onsair={() => (simulado = null)}
-      onabrir={(id) => { simulado = null; selecionada = id }} />
+  {#if simulado && mostrarSimulado}
+    <Simulado {uid} titulo={simulado.titulo} itens={simulado.itens} chave={chaveAndamento}
+      resolucaoDe={(id) => resolucoesPorQuestao.get(id) ?? null}
+      onsair={fecharSimulado}
+      onabrir={(id) => { mostrarSimulado = false; selecionada = id }}
+      onregistrado={(r) => (simulados = [r, ...simulados])} />
   {:else}
   <div class="provas" class:com-aberta={!!achada}>
     <div class="barra">
       <div class="grupo" role="group" aria-label="Provas">
-        <button class="opcao" class:ativa={tipo === null && escopo === 'unidade'} aria-pressed={tipo === null && escopo === 'unidade'}
-          onclick={() => { tipo = null; escopo = 'unidade'; escopoAutomatico = false }}>Todas</button>
+        <button class="opcao" class:ativa={semFiltro} aria-pressed={semFiltro}
+          onclick={() => { tipo = null; topico = null; situacao = 'todas'; escopo = 'unidade'; escopoAutomatico = false }}>Todas</button>
         {#each tiposPresentes as tp (tp)}
           <button class="opcao" class:ativa={tipo === tp} aria-pressed={tipo === tp}
             onclick={() => { tipo = tipo === tp ? null : tp; if (escopo !== 'unidade') escopo = 'unidade'; escopoAutomatico = false }}>{tp}</button>
@@ -678,7 +729,7 @@
             <button class="acao-texto numeros-tab" title="Ver as questões sem tópico"
               onclick={() => { escopo = 'sem'; topico = null; escopoAutomatico = false }}>{dados.pendentes_classificacao} {dados.pendentes_classificacao === 1 ? 'questão sem tópico' : 'questões sem tópico'}</button>
             <span class="acao-ia">
-              <button class="acao-suave" disabled={estimativa !== null && !estimativa.pode} onclick={() => void iniciarClassificacao(false, false)}>
+              <button class="acao-texto" disabled={estimativa !== null && !estimativa.pode} onclick={() => void iniciarClassificacao(false, false)}>
                 Classificar com IA
               </button>
               {#if estimativa && !estimativa.pode}
@@ -721,8 +772,8 @@
                 {@const vis = new Set(x.visiveis.map((q) => q.id))}
                 {@const feitas = x.escopo.filter((q) => trabalhada(q.id)).length}
                 <div class="prova">
-                  <button class="codigo" title={`${p.codigo} · ${feitas} de ${x.escopo.length} feitas · fazer como simulado`}
-                    aria-label={`Fazer ${p.codigo} como simulado`} onclick={() => (simulado = daProva(p))}>{codigoQuebravel(semSemestre(p))}</button>
+                  <button class="codigo" tabindex="-1" title={`${p.codigo} · ${feitas} de ${x.escopo.length} feitas`} aria-label={`Abrir ${p.codigo}`}
+                    onclick={() => (selecionada = x.visiveis[0]?.id ?? selecionada)}>{codigoQuebravel(semSemestre(p))}</button>
                   <span class="numeros">
                     {#each p.questoes as q (q.id)}
                       {#if vis.has(q.id) || (doEsc.has(q.id) && marcaQ(q.id))}
@@ -746,6 +797,8 @@
                           onclick={() => (selecionada = q.id)}>{q.rotulo}</button>
                       {/if}
                     {/each}
+                    <button class="acao-texto fazer-simulado" title="Fazer esta prova inteira, com o relógio"
+                      aria-label={`Fazer ${p.codigo} como simulado`} onclick={() => iniciarSimulado(daProva(p))}>simulado</button>
                   </span>
                 </div>
               {/each}
@@ -778,6 +831,9 @@
       </div>
 
       <div class="coluna menu" bind:this={menu}>
+        {#if simulado && !mostrarSimulado}
+          <button class="acao-texto voltar-simulado" onclick={() => { mostrarSimulado = true; selecionada = null }}>← Resultado do simulado {simulado.titulo}</button>
+        {/if}
         {#if achada}
           {@const q = achada.questao}
           <button class="acao-texto voltar-grade" onclick={voltarAoIndice}>← Voltar ao início</button>
@@ -853,7 +909,7 @@
         {:else}
           <!-- o começo: o que este recorte tem e por onde seguir -->
           <section class="inicio" aria-label="Por onde começar">
-            <h2>{rotuloEscopo}</h2>
+            <h2>{rotuloEscopo}{#if tipo}<span class="suave tipo-titulo"> · {tipo}</span>{/if}</h2>
             {#if contas.total}
               <!-- progresso como no mapa de tópicos: verde o que foi feito, vermelho o que voltou para revisar -->
               <div class="progresso" title={`${contas.feitas} de ${contas.total} questões feitas${contas.revisar ? `, ${contas.revisar} para revisar` : ''}`}>
@@ -899,7 +955,7 @@
                       <span class="questoes-revisar">
                         {#each g.questoes as x (x.id)}
                           <button class="questao {x.marca ?? ''}" aria-label={`${x.codigo} #${x.rotulo}, ${x.marca === 'err' ? 'erro' : 'dúvida'}`}
-                            onclick={() => revisarQuestao(x.id)}>{x.codigo} #{x.rotulo}</button>
+                            title={x.codigo} onclick={() => revisarQuestao(x.id)}>{x.codigo.replace(/\s*\(.*?\)/g, '')} #{x.rotulo}</button>
                         {/each}
                       </span>
                     </div>
@@ -911,22 +967,34 @@
                   <h3 class="rotulo" title="Uma prova inteira, uma questão por vez, com o relógio; a correção é no fim">Simulado</h3>
                   <span class="provas-simulado">
                     {#each sugestoesSimulado as pr (pr.id)}
-                      <button class="acao-suave" onclick={() => (simulado = daProva(pr))}>{pr.codigo} <span class="suave">· {pr.questoes.length}</span></button>
+                      <button class="acao-suave" onclick={() => iniciarSimulado(daProva(pr))}>{pr.codigo} <span class="suave">· {pr.questoes.length}</span></button>
                     {/each}
                     <button class="acao-texto" aria-expanded={montando} onclick={() => (montando ? (montando = false) : abrirMontagem())}>
                       {montando ? 'fechar' : 'Montar com tópicos…'}
                     </button>
                   </span>
+                  {#if simulados.length}
+                    <ul class="feitos" aria-label="Simulados feitos">
+                      {#each simulados.slice(0, 4) as sm (sm.id)}
+                        <li>
+                          <span class="suave numeros-tab">{sm.feito_em.slice(8, 10)}/{sm.feito_em.slice(5, 7)}</span>
+                          <span class="nome">{sm.titulo}</span>
+                          <span class="numeros-tab">{sm.nota !== null ? String(sm.nota).replace('.', ',') : '–'}</span>
+                          <span class="suave numeros-tab">{sm.acertos}/{sm.questoes} · {Math.round(sm.duracao_s / 60)} min</span>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
                   {#if montando}
                     <div class="montar" role="group" aria-label="Montar simulado com tópicos">
-                      <p class="suave">Marque o que cai na sua prova (o programa muda de um semestre para outro).</p>
+                      <p class="suave">Marque o que cai na sua prova (o programa muda de um semestre para outro). O número é quantas questões há do tópico.</p>
                       {#each topicosPorUnidade as [u, lista] (u)}
                         <fieldset class="unidade-topicos">
                           <legend class="rotulo">{u}ª unidade</legend>
                           {#each lista as tp (tp.id)}
                             <label class="topico-escolha">
                               <input type="checkbox" checked={escolhidos.includes(tp.id)} onchange={() => alternarTopico(tp.id)} />
-                              <span class="nome" title={legivel(tp.titulo)}>{curto(legivel(tp.titulo))}</span>
+                              <span class="nome" title={legivel(tp.titulo)}>{legivel(tp.titulo)}</span>
                               <span class="suave numeros-tab">{disponiveisPorTopico.get(tp.id) ?? 0}</span>
                             </label>
                           {/each}
@@ -940,7 +1008,7 @@
                           <span class="suave">questões</span>
                         </span>
                         <button class="acao-forte" disabled={!montagem.itens.length}
-                          onclick={() => { simulado = { titulo: `Montado · ${montagem.itens.length} questões`, itens: montagem.itens }; montando = false }}>
+                          onclick={() => { iniciarSimulado({ titulo: `Montado · ${montagem.itens.length} questões`, itens: montagem.itens }); montando = false }}>
                           Começar com {montagem.itens.length}
                         </button>
                         <span class="suave numeros-tab">de {montagem.total} {montagem.total === 1 ? 'disponível' : 'disponíveis'}</span>
@@ -993,7 +1061,11 @@
   .semestre:first-child h2 { margin-top: 0; }
   .prova { display: contents; }
   .codigo { padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font-family: var(--fonte-titulo); font-size: 1.05rem; max-width: 6.5rem; text-wrap: balance; overflow-wrap: anywhere; }
-  .numeros { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; }
+  .numeros { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.85rem; }
+  /* simulado da prova: aparece só ao passar o mouse na linha (ou no foco) */
+  .fazer-simulado { font-size: 0.8rem; opacity: 0; transition: opacity var(--transicao); }
+  .prova:hover .fazer-simulado, .fazer-simulado:focus-visible { opacity: 1; }
+  @media (hover: none), (pointer: coarse) { .fazer-simulado { opacity: 1; } }
   /* número solto, como em GradeQuestoes: a marca pela cor e pelo traço embaixo; a questão aberta em negrito */
   .questao { min-width: 1.4rem; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; text-align: center; color: var(--suave); cursor: pointer; transition: color var(--transicao); }
   @media (hover: hover) { button.questao:hover { color: var(--destaque-texto); } }
@@ -1012,6 +1084,7 @@
   /* o começo: o recorte em título, três números e a próxima */
   .inicio { display: grid; gap: 0.9rem; justify-items: start; max-width: 46rem; }
   .pronto { margin: 0; font-family: var(--fonte-titulo); font-size: 1.1rem; }
+  .tipo-titulo { font-family: var(--fonte-texto); font-size: 1rem; }
   .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
   .progresso { display: flex; align-items: center; gap: 0.8rem; margin-top: -0.3rem; }
   .fio-progresso { width: 9rem; height: 3px; display: flex; background: var(--fio); border-radius: 2px; overflow: hidden; }
@@ -1036,6 +1109,9 @@
   .questoes-revisar { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
   .questoes-revisar .questao { min-width: 0; font-size: 0.92rem; }
   .bloco-simulado { display: grid; gap: 0.4rem; }
+  .feitos { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.25rem 1rem; font-size: 0.9rem; width: min(30rem, 100%); }
+  .feitos li { display: contents; }
+  .feitos .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .provas-simulado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
   .montar { display: grid; gap: 0.7rem; width: min(46rem, 100%); padding-top: 0.4rem; }
   .montar > p { margin: 0; font-size: 0.9rem; }
@@ -1043,7 +1119,7 @@
   .unidade-topicos legend { padding: 0; margin-bottom: 0.25rem; }
   .topico-escolha { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; font-size: 0.92rem; cursor: pointer; }
   .topico-escolha input { accent-color: var(--destaque); margin: 0; }
-  .topico-escolha .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topico-escolha .nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .montar-fim { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.4rem; }
   .cabeca-provas { text-align: right; }
   .frequencia { display: block; height: 3px; border-radius: 2px; background: var(--fio); overflow: hidden; }
@@ -1070,6 +1146,7 @@
   .tirar:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 9%, transparent); }
   .acoes-topicos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.1rem; }
   .adicionar { width: min(16rem, 100%); }
+  .voltar-simulado { display: block; margin-bottom: 0.6rem; font-size: 0.92rem; color: var(--destaque-texto); }
   .voltar-grade { display: inline-block; margin-bottom: 0.8rem; font-size: 0.92rem; }
   @media (max-width: 900px) {
     .provas-grade { grid-template-columns: 1fr; gap: 1.5rem; }

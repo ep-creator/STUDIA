@@ -53,8 +53,13 @@ function dadosProvas(): ProvasSaida {
 let respostaProvas: ProvasSaida
 let respostaEst: EstimativaProvasSaida
 let estadoIA: Record<string, unknown>
+let simuladosFeitos: unknown[] = []
+let marcacoesEnviadas: string[] = []
 
 beforeEach(() => {
+  sessionStorage.clear()
+  simuladosFeitos = []
+  marcacoesEnviadas = []
   respostaProvas = dadosProvas()
   respostaEst = { questoes: 1, lotes: 1, custo_estimado_brl: 0.12, pode: true, motivo: null }
   estadoIA = { estado: 'nenhuma', lote_atual: 0, total_lotes: 0, classificadas: 0, total_questoes: 0, custo_brl: 0, avisos: [], erro: null, motivo: null, total_mes: null, teto: null }
@@ -68,6 +73,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } })
     if (url.endsWith('/provas')) return json(respostaProvas)
+    if (url.endsWith('/provas/simulados') && (!init?.method || init.method === 'GET')) return json(simuladosFeitos)
+    if (url.includes('/marcacoes/')) { marcacoesEnviadas.push(url); return json({ placar: null }) }
     if (url.includes('/provas/classificacao/estimativa')) return json(respostaEst)
     if (url.endsWith('/provas/classificacao') && init?.method === 'POST') {
       estadoIA = { ...estadoIA, estado: 'classificando', total_lotes: 1, total_questoes: 1 }
@@ -197,7 +204,7 @@ test('quantas foram feitas fica no título da prova (não como nota ao lado)', a
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await screen.findByRole('region', { name: 'Provas de 2026.1' })
   const codigo = screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.codigo')!
-  expect(codigo.getAttribute('title')).toBe('EE1 26.1 · 1 de 1 feitas · fazer como simulado')
+  expect(codigo.getAttribute('title')).toBe('EE1 26.1 · 1 de 1 feitas')
   expect(screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.placar')).toBeNull()
 })
 
@@ -314,7 +321,7 @@ test('o simulado começa pelo bloco do começo ou pelo código da prova no índi
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await userEvent.click(await screen.findByRole('button', { name: 'Fazer EE1 26.1 como simulado' }))
   expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Sair sem salvar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
   const inicio = screen.getByRole('region', { name: 'Por onde começar' })
   await userEvent.click(within(inicio).getByRole('button', { name: /^EE1 26\.1/ }))
   expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
@@ -334,4 +341,36 @@ test('simulado montado com os tópicos escolhidos (inclusive de outra unidade)',
   expect(screen.getByRole('region', { name: 'Simulado Montado · 2 questões' })).toBeInTheDocument()
   // as não feitas vêm primeiro: a da Final 25.2 (a da EE1 já está marcada)
   expect(screen.getByText('Final 25.2 · questão 1')).toBeInTheDocument()
+})
+
+test('com o simulado aberto, as teclas do Praticar não mexem em nada escondido', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Fazer EE1 26.1 como simulado' }))
+  await userEvent.keyboard('n')
+  await userEvent.keyboard('2')
+  expect(marcacoesEnviadas).toEqual([])
+  await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
+  expect(screen.queryByRole('heading', { level: 2, name: /#\d/ })).toBeNull()
+})
+
+test('"Todas" limpa o tópico escolhido e o título diz o tipo de prova', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
+  await userEvent.click(within(inicio).getByRole('button', { name: /^Produto vetorial/ }))
+  expect(opcao('Todas')).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.click(opcao('Todas'))
+  expect(opcao('Todas')).toHaveAttribute('aria-pressed', 'true')
+  expect(grupoProvas()).not.toHaveTextContent('Produto vetorial')
+  await userEvent.click(opcao('EE1'))
+  expect(within(screen.getByRole('region', { name: 'Por onde começar' })).getByRole('heading', { level: 2 })).toHaveTextContent('· EE1')
+})
+
+test('os simulados feitos aparecem com a data, a nota e o tempo', async () => {
+  simuladosFeitos = [{ id: 1, titulo: 'EE3 26.1', feito_em: '2026-12-01T20:00:00', duracao_s: 3120, questoes: 5,
+    acertos: 3, erros: 1, duvidas: 1, nota: 6.5, questao_ids: [501] }]
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const feitos = await screen.findByRole('list', { name: 'Simulados feitos' })
+  expect(feitos).toHaveTextContent('01/12')
+  expect(feitos).toHaveTextContent('6,5')
+  expect(feitos).toHaveTextContent('3/5 · 52 min')
 })
