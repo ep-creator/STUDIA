@@ -147,7 +147,7 @@
     untrack(() => {
       if (unidadeAnterior !== undefined && unidadeAnterior !== u) {
         topico = null
-        if (escopo === 'todas') escopo = 'unidade'
+        if (escopo !== 'unidade') escopo = 'unidade'
         if (recentesAutomatico || !soRecentes) {
           const perto = provaPerto(provaDaUnidade, new Date()) && desdeAno !== null
           soRecentes = perto
@@ -444,6 +444,13 @@
   const proximaAFazer = () => {
     const i = ordemVisivel.indexOf(selecionada ?? -1)
     return [...ordemVisivel.slice(i + 1), ...ordemVisivel.slice(0, i + 1)].find((id) => id !== selecionada && aFazer(id))
+  }
+
+  // já marcada (ou resolvida)? o "Próxima" do cabeçalho pula para a próxima a fazer: no toque não há a tecla N
+  function proximaDepoisDeMarcar(id: number): (() => void) | null {
+    if (!trabalhada(id)) return null
+    const alvo = proximaAFazer()
+    return alvo === undefined ? null : () => { selecionada = alvo }
   }
 
   function voltarAoIndice() {
@@ -775,7 +782,8 @@
             onproximaAFazer={() => { const p = proximaAFazer(); if (p !== undefined) selecionada = p }}
             onmarcar={aoMarcar}
             onanterior={ordemVisivel.indexOf(q.id) > 0 ? () => passo(-1) : undefined}
-            onproxima={ordemVisivel.indexOf(q.id) < ordemVisivel.length - 1 ? () => passo(1) : undefined}
+            onproxima={proximaDepoisDeMarcar(q.id) ?? (ordemVisivel.indexOf(q.id) < ordemVisivel.length - 1 ? () => passo(1) : undefined)}
+            rotuloProxima={proximaDepoisDeMarcar(q.id) ? 'Próxima a fazer ›' : 'Próxima ›'}
           />
         {:else}
           <!-- o começo: o que este recorte tem e por onde seguir -->
@@ -788,7 +796,7 @@
               <p class="contas">
                 <span><strong>{contas.total}</strong> {contas.total === 1 ? 'questão' : 'questões'}</span>
                 <span title="Marcadas (✓, ✗ ou ?) ou com resolução sua"><strong>{contas.feitas}</strong> {contas.feitas === 1 ? 'feita' : 'feitas'}</span>
-                <span class:tem={contas.revisar > 0}><strong>{contas.revisar}</strong> para revisar</span>
+                <span><strong>{contas.revisar}</strong> para revisar</span>
               </p>
               {#if escopo === 'fora'}
                 <p class="suave">Assuntos que não estão no programa atual: não devem cair na prova.</p>

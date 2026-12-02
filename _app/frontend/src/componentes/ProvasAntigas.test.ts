@@ -320,3 +320,11 @@ test('"fora da ementa" vale todos os anos, mesmo com "Só 2025–26" ligado (bat
   await userEvent.click(screen.getByRole('button', { name: '1 fora da ementa' }))
   expect(screen.getByRole('region', { name: 'Provas de 2022.2' })).toBeInTheDocument()
 })
+
+test('questão já marcada: o "Próxima" do cabeçalho vira "Próxima a fazer" (no toque não há N)', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Todas as unidades' }))
+  await userEvent.click(screen.getByRole('button', { name: 'EE1 26.1 #1, acerto' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Próxima a fazer ›' }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'Final 25.2 #1' })).toBeInTheDocument()
+})
