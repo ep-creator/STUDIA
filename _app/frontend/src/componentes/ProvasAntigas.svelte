@@ -9,7 +9,7 @@
     ClassificacaoProvasEstado, Documento, EstimativaProvasSaida, Painel, ProvaSaida,
     ProvasSaida, QuestaoProvaSaida,
   } from '../api/tipos'
-  import { citaSecao, codigoQuebravel, ordinal, provaPerto } from '../apresentacao'
+  import { citaSecao, codigoQuebravel, ordinal, provaPerto, textoTopoProva } from '../apresentacao'
   import DetalheQuestao from './DetalheQuestao.svelte'
   import Seletor from './Seletor.svelte'
   import { digitando } from '../estado/ajuda.svelte'
@@ -58,6 +58,7 @@
   let situacao = $state<Situacao>('todas')
   let soRecentes = $state(false)
   let recentesDecidido = false
+  let recentesAutomatico = $state(false)
   let selecionada = $state<number | null>(null)
   let menu = $state<HTMLElement>()
   let editandoTopicos = $state(false)
@@ -330,7 +331,7 @@
   $effect(() => {
     if (!dados || recentesDecidido) return
     recentesDecidido = true
-    if (provaPerto(provaDaUnidade, new Date()) && desdeAno !== null) untrack(() => { soRecentes = true })
+    if (provaPerto(provaDaUnidade, new Date()) && desdeAno !== null) untrack(() => { soRecentes = true; recentesAutomatico = true })
   })
 
   const contagemFora = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => q.fora_ementa).length, 0))
@@ -341,6 +342,7 @@
   const porTopico = $derived.by(() => {
     const m = new Map<number, { total: number; revisar: number }>()
     for (const p of dados?.provas ?? []) for (const q of p.questoes) for (const t of q.topicos) {
+      if (soRecentes && !ehRecente(q.id)) continue
       const c = m.get(t.id) ?? { total: 0, revisar: 0 }
       c.total++
       if (paraRevisar(q.id)) c.revisar++
@@ -436,6 +438,12 @@
   const proximaAFazer = () => {
     const i = ordemVisivel.indexOf(selecionada ?? -1)
     return [...ordemVisivel.slice(i + 1), ...ordemVisivel.slice(0, i + 1)].find((id) => id !== selecionada && aFazer(id))
+  }
+
+  function voltarAoIndice() {
+    const era = selecionada
+    selecionada = null
+    requestAnimationFrame(() => indice?.querySelector<HTMLElement>(`[data-questao="${era}"]`)?.scrollIntoView?.({ block: 'center' }))
   }
 
   function refazerRevisar() {
@@ -623,11 +631,10 @@
           </p>
         {:else}
           <p class="legenda" aria-hidden="true">
-            <span><span class="questao ok">1</span> acertei</span>
-            <span><span class="questao err">2</span> errei</span>
-            <span><span class="questao dub">3</span> dúvida</span>
-            <span><span class="questao resolvida">4</span> resolução</span>
-            <span><span class="questao apagada">5</span> fora do filtro</span>
+            <span><span class="questao ok">n</span> acertei</span>
+            <span><span class="questao err">n</span> errei</span>
+            <span><span class="questao dub">n</span> dúvida</span>
+            <span><span class="questao resolvida">n</span> resolução sua</span>
           </p>
           <div class="indice-grade">
           {#each porSemestre as g (g.semestre ?? '')}
@@ -639,7 +646,7 @@
                 {@const vis = new Set(x.visiveis.map((q) => q.id))}
                 {@const feitas = x.escopo.filter((q) => trabalhada(q.id)).length}
                 <div class="prova">
-                  <span class="codigo" title={p.codigo}>{codigoQuebravel(semSemestre(p))}</span>
+                  <span class="codigo" title={`${p.codigo} · ${feitas} de ${x.escopo.length} feitas`}>{codigoQuebravel(semSemestre(p))}</span>
                   <span class="numeros">
                     {#each p.questoes as q (q.id)}
                       {#if vis.has(q.id) || (doEsc.has(q.id) && marcaQ(q.id))}
@@ -662,7 +669,6 @@
                       {/if}
                     {/each}
                   </span>
-                  <span class="placar" title={`${feitas} de ${x.escopo.length} feitas (a prova tem ${p.questoes.length})`}>{feitas}/{x.escopo.length}</span>
                 </div>
               {/each}
             </section>
@@ -696,7 +702,7 @@
       <div class="coluna menu" bind:this={menu}>
         {#if achada}
           {@const q = achada.questao}
-          <button class="acao-texto voltar-grade" onclick={() => (selecionada = null)}>← Todas as questões</button>
+          <button class="acao-texto voltar-grade" onclick={voltarAoIndice}>← Todas as questões</button>
           {#snippet topicosDaQuestao()}
             <div class="topicos-questao" role="region" aria-label="Tópicos da questão">
               {#if !editandoTopicos}
@@ -768,6 +774,9 @@
           <!-- o começo: o que este recorte tem e por onde seguir -->
           <section class="inicio" aria-label="Por onde começar">
             <h2>{rotuloEscopo}</h2>
+            {#if escopo === 'unidade' && topico === null && provaDaUnidade && !provaJaFoi}
+              <p class="quando" class:perto={provaPerto(provaDaUnidade, new Date())}>{textoTopoProva(provaDaUnidade, new Date())}</p>
+            {/if}
             {#if contas.total}
               <p class="contas">
                 <span><strong>{contas.total}</strong> {contas.total === 1 ? 'questão' : 'questões'}</span>
@@ -777,8 +786,8 @@
               {#if escopo === 'fora'}
                 <p class="suave">Assuntos que não estão no programa atual: não devem cair na prova.</p>
               {:else if recentes && soRecentes}
-                <p class="ritmo"><span class="suave">Só as provas de {recentes.desde}–{String(recentes.ate).slice(2)}.</span>
-                  <button class="acao-texto" onclick={() => (soRecentes = false)}>Ver de todos os anos</button></p>
+                <p class="ritmo"><span class="suave">Só as provas de {recentes.desde}–{String(recentes.ate).slice(2)}{recentesAutomatico ? ', porque a prova está perto' : ''}.</span>
+                  <button class="acao-texto" onclick={() => { soRecentes = false; recentesAutomatico = false }}>Ver de todos os anos</button></p>
               {:else if recentes && recentes.total > 0 && recentes.total < contas.total}
                 <p class="ritmo"><span class="suave">Provas de {recentes.desde}–{String(recentes.ate).slice(2)}: {recentes.faltam === 0 ? `todas as ${recentes.total} feitas` : `faltam ${recentes.faltam} de ${recentes.total}`}.</span>
                   <button class="acao-texto" onclick={() => (soRecentes = true)}>Só essas</button></p>
@@ -851,14 +860,13 @@
   .menu { border-left: 1px solid var(--fio); padding-left: 2rem; }
   /* um semestre é uma grade: o tipo da prova numa coluna do tamanho do maior código, os números começando juntos */
   /* uma grade só para o índice inteiro: o tipo da prova numa coluna, os números começando juntos em todos os semestres */
-  .indice-grade { display: grid; grid-template-columns: minmax(2.6rem, max-content) minmax(0, 1fr) auto; align-items: first baseline; gap: 0.35rem 0.9rem; }
+  .indice-grade { display: grid; grid-template-columns: minmax(2.6rem, max-content) minmax(0, 1fr); align-items: first baseline; gap: 0.35rem 0.9rem; }
   .semestre { display: contents; }
   .semestre h2 { grid-column: 1 / -1; margin: 1rem 0 0.1rem; font-weight: 400; }
   .semestre:first-child h2 { margin-top: 0; }
   .prova { display: contents; }
   .codigo { font-family: var(--fonte-titulo); font-size: 1.05rem; max-width: 6.5rem; text-wrap: balance; overflow-wrap: anywhere; }
   .numeros { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; }
-  .placar { font-size: 0.85rem; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* número solto, como em GradeQuestoes: a marca pela cor e pelo traço embaixo; a questão aberta em negrito */
   .questao { min-width: 1.4rem; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; text-align: center; color: var(--suave); cursor: pointer; transition: color var(--transicao); }
   @media (hover: hover) { button.questao:hover { color: var(--destaque-texto); } }
@@ -879,6 +887,8 @@
   .rodape-lista:empty { display: none; }
   /* o começo: o recorte em título, três números e a próxima */
   .inicio { display: grid; gap: 0.9rem; justify-items: start; max-width: 32rem; }
+  .quando { margin: -0.7rem 0 0; font-size: 0.9rem; color: var(--suave); }
+  .quando.perto { color: var(--destaque-texto); }
   .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
   .contas { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; color: var(--suave); }
   .contas strong { font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.35rem; color: var(--texto); font-variant-numeric: tabular-nums; margin-right: 0.2rem; }
@@ -887,9 +897,13 @@
   .atalhos { margin: 0.2rem 0 0; font-size: 0.82rem; white-space: nowrap; }
   .ritmo { margin: -0.4rem 0 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   /* os tópicos que mais caem: uma linha cada, o nome cortado e os números à direita */
-  .cobrados { display: grid; gap: 0.25rem; width: min(30rem, 100%); font-size: 0.92rem; }
-  .cobrados h3 { margin: 0 0 0.1rem; font-weight: 400; }
-  .cobrado { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.9rem; align-items: baseline; padding: 0; border: 0; background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
+  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 0.9rem; width: min(32rem, 100%); font-size: 0.92rem; }
+  .cobrados h3 { grid-column: 1 / -1; margin: 0 0 0.1rem; font-weight: 400; }
+  .cobrado { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; padding: 0; border: 0; background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
+  @media (max-width: 640px) {
+    .cobrados { grid-template-columns: minmax(0, 1fr); }
+    .cobrado { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  }
   .cobrado .nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
   @media (hover: hover) { .cobrado:hover .nome { text-decoration-color: var(--destaque); } }
   .tecla { margin-left: 0.4rem; font-size: 0.7rem; padding: 0 0.25rem; color: var(--suave); }

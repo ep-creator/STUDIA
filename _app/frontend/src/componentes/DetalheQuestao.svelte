@@ -125,6 +125,12 @@
   let ampliada = $state(false)
   let dobrada = $state(false)   // na ampliação: toque alterna entre caber na tela e o dobro
   let caixaAmpliada = $state<HTMLElement>()
+  let botaoAmpliar = $state<HTMLElement>()
+  function fecharAmpliada() {
+    ampliada = false
+    botaoAmpliar?.focus()   // o foco volta para a questão, não para o começo da página
+  }
+  const TECLA_MARCA: Record<string, Marca> = { '1': 'ok', '2': 'err', '3': 'dub', '0': null }
   $effect(() => { void questao.id; dobrada = false })
   $effect(() => { if (ampliada) caixaAmpliada?.focus() })
 
@@ -168,7 +174,7 @@
       <figure class="recorte" class:carregando={recorteLista === 'tentando'} class:prova={ehProva}>
         {#key questao.id}
           {#if ehProva}
-            <button type="button" class="papel ampliavel" title="Ampliar" onclick={() => (ampliada = true)}><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
+            <button type="button" class="papel ampliavel" title="Ampliar" bind:this={botaoAmpliar} onclick={() => (ampliada = true)}><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
               alt={`Questão ${questao.rotulo} da ${lista.titulo}, recortada do PDF da prova${enunciado ? `: ${enunciado}` : ''}`}
               onload={(e) => { noTamanho(e); recorteLista = 'ok' }} onerror={() => (recorteLista = 'falhou')} /></button>
           {:else}
@@ -186,15 +192,22 @@
       {#if ampliada}
         <div class="ampliada" role="dialog" aria-modal="true" aria-label={`Questão ${lista.codigo} #${questao.rotulo} ampliada`} tabindex="-1"
           bind:this={caixaAmpliada} onkeydown={(e) => {
-            if (e.key === 'Escape') { e.stopPropagation(); ampliada = false }
+            if (e.key === 'Escape') { e.stopPropagation(); fecharAmpliada() }
+            else if (e.key in TECLA_MARCA && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onmarcar(questao.id, TECLA_MARCA[e.key]) }
             else if (e.key === 'ArrowRight' && onproxima) { e.preventDefault(); e.stopPropagation(); onproxima() }
             else if (e.key === 'ArrowLeft' && onanterior) { e.preventDefault(); e.stopPropagation(); onanterior() }
           }}>
           <div class="barra-ampliada">
-            <span class="suave">{lista.codigo} #{questao.rotulo}</span>
-            {#if onanterior}<button type="button" class="acao-texto" onclick={onanterior}>‹ Anterior</button>{/if}
-            {#if onproxima}<button type="button" class="acao-texto" onclick={onproxima}>Próxima ›</button>{/if}
-            <button type="button" class="acao-texto fechar-ampliada" onclick={() => (ampliada = false)}>Fechar<kbd class="tecla-esc">Esc</kbd></button>
+            <span class="suave codigo-ampliada">{lista.codigo} #{questao.rotulo}</span>
+            <span class="marcas-ampliada" role="group" aria-label="Marcar">
+              {#each ['ok', 'err', 'dub'] as const as m (m)}
+                <button type="button" class="marca-ampliada {m}" class:marcada={marca === m} aria-pressed={marca === m}
+                  title={NOMES[m]} onclick={() => onmarcar(questao.id, marca === m ? null : m)}>{SIMBOLO[m]}</button>
+              {/each}
+            </span>
+            {#if onanterior}<button type="button" class="acao-texto" aria-label="Anterior" onclick={onanterior}>‹</button>{/if}
+            {#if onproxima}<button type="button" class="acao-texto" aria-label="Próxima" onclick={onproxima}>›</button>{/if}
+            <button type="button" class="acao-texto fechar-ampliada" onclick={fecharAmpliada}>Fechar<kbd class="tecla-esc">Esc</kbd></button>
           </div>
           <button type="button" class="folha-ampliada" class:dobrada title={dobrada ? 'Caber na tela' : 'Ampliar mais'} onclick={() => (dobrada = !dobrada)}>
             {#key questao.id}<img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
@@ -353,7 +366,16 @@
   /* a questão grande: cabe na largura da tela (sem rolar de lado); um toque dobra, para os detalhes */
   .ampliada { position: fixed; inset: 0; z-index: 60; overflow: auto; padding: 0.8rem; background: color-mix(in srgb, var(--fundo) 94%, black);
     display: grid; align-content: start; justify-items: center; gap: 0.6rem; outline: none; }
-  .barra-ampliada { position: sticky; top: 0; left: 0; width: min(62rem, 100%); display: flex; align-items: baseline; gap: 1rem; padding: 0.3rem 0; background: inherit; }
+  /* a barra fica presa à tela (não à folha): no dobro, "Fechar" continua à vista */
+  .barra-ampliada { position: sticky; top: -0.8rem; left: 0; z-index: 1; width: min(62rem, calc(100vw - 1.6rem)); display: flex; align-items: center; gap: 0.9rem;
+    padding: 0.5rem 0; background: color-mix(in srgb, var(--fundo) 94%, black); }
+  .barra-ampliada .acao-texto { font-size: 1.05rem; min-width: 2rem; min-height: 2rem; }
+  .codigo-ampliada { white-space: nowrap; }
+  .marcas-ampliada { display: inline-flex; gap: 0.2rem; }
+  .marca-ampliada { min-width: 2rem; padding: 0.15rem 0.4rem; border: 0; border-bottom: 1.5px solid transparent; background: none; font: inherit; color: var(--suave); cursor: pointer; }
+  .marca-ampliada.ok.marcada { color: var(--ok); border-bottom-color: var(--ok); }
+  .marca-ampliada.err.marcada { color: var(--err); border-bottom-color: var(--err); }
+  .marca-ampliada.dub.marcada { color: var(--dub-texto); border-bottom-color: var(--dub); }
   .fechar-ampliada { margin-left: auto; }
   .tecla-esc { margin-left: 0.4rem; font: inherit; font-size: 0.72rem; padding: 0 0.3rem; border-radius: 4px; background: var(--leve); }
   @media (hover: none), (pointer: coarse) { .tecla-esc { display: none; } }
@@ -361,6 +383,16 @@
   .folha-ampliada img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
   .folha-ampliada.dobrada { width: auto; justify-self: start; cursor: zoom-out; }
   .folha-ampliada.dobrada img { width: 200vw; max-width: 124rem; }
+  /* no celular "caber na tela" não amplia nada: abre em ~1,8× (rola de lado) e o toque vai a ~3× */
+  @media (max-width: 640px) {
+    .ampliada { justify-items: start; }
+    .folha-ampliada { width: auto; justify-self: start; }
+    .folha-ampliada img { width: 180vw; }
+    .folha-ampliada.dobrada img { width: 300vw; }
+    .barra-ampliada { position: fixed; top: 0; left: 0; width: 100vw; padding: 0.5rem 0.8rem; box-sizing: border-box; gap: 0.6rem; }
+    .codigo-ampliada { display: none; }
+    .ampliada { padding-top: 3.2rem; }
+  }
   .origem { margin: 0.4rem 0 0; font-size: 0.85rem; }
   .recorte figcaption { font-size: 0.85rem; }
   .do-livro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; align-items: baseline; margin-top: 0.8rem; font-size: 1rem; }

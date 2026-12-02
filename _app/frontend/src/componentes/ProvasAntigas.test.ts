@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte'
+import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EstimativaProvasSaida, ProvasSaida } from '../api/tipos'
@@ -148,14 +148,12 @@ test('"Não feitas" esconde as feitas, mas a questão aberta continua na lista d
   expect(await screen.findByRole('button', { name: 'Final 25.2 #1, acerto' })).toBeInTheDocument()
 })
 
-test('a contagem de cada prova não muda com a situação escolhida', async () => {
+test('quantas foram feitas fica no título da prova (não como nota ao lado)', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await screen.findByRole('region', { name: 'Provas de 2026.1' })
-  await userEvent.click(opcao('Todas as unidades'))
-  const placar = () => screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.placar')!.textContent
-  expect(placar()).toBe('1/1')
-  await userEvent.click(opcao('Só ✗ e ?'))
-  expect(screen.queryByRole('region', { name: 'Provas de 2026.1' })).toBeNull()
+  const codigo = screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.codigo')!
+  expect(codigo.getAttribute('title')).toBe('EE1 26.1 · 1 de 1 feitas')
+  expect(screen.getByRole('region', { name: 'Provas de 2026.1' }).querySelector('.placar')).toBeNull()
 })
 
 test('classifica pendentes com IA em segundo plano, acompanha polling e recarrega', async () => {
@@ -301,4 +299,15 @@ test('trocar de unidade fecha a questão aberta (ela era da outra unidade)', asy
   await rerender({ painel: { ...estadoMateria.painel!, unidade: 2 } })
   expect(screen.queryByRole('heading', { level: 2, name: 'EE1 26.1 #1' })).toBeNull()
   expect(screen.getByRole('region', { name: 'Por onde começar' })).toBeInTheDocument()
+})
+
+test('com a questão ampliada, 1 2 3 marcam sem fechar', async () => {
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
+  await userEvent.click(screen.getByTitle('Ampliar'))
+  const caixa = screen.getByRole('dialog', { name: /ampliada/ })
+  await userEvent.keyboard('2')
+  await waitFor(() => expect(within(caixa).getByTitle('Errei')).toHaveAttribute('aria-pressed', 'true'))
+  expect(caixa).toBeInTheDocument()
+  expect(within(caixa).getByRole('group', { name: 'Marcar' })).toBeInTheDocument()
 })
