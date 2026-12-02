@@ -8,16 +8,20 @@
   import { codigoQuebravel } from '../apresentacao'
   import { digitando } from '../estado/ajuda.svelte'
   import { erro } from '../estado/avisos.svelte'
-  import { marcar, SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
+  import { marcaDe, marcar, SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
   import Markdown from './Markdown.svelte'
 
-  export type ItemSimulado = { id: number; rotulo: string; codigo: string; pontos?: number | null; topico?: string | null }
+  export type ItemSimulado = {
+    id: number; rotulo: string; codigo: string; pontos?: number | null; topico?: string | null
+    fonte_id?: number | null; pagina?: number | null   // para ver a página inteira quando o recorte sai cortado
+  }
 
-  let { uid, titulo, itens, chave, resolucaoDe = () => null, onsair, onabrir, onregistrado }: {
+  let { uid, titulo, itens, chave, notaAnterior = null, resolucaoDe = () => null, onsair, onabrir, onregistrado }: {
     uid: string
     titulo: string               // "EE3 26.1" ou "Montado · 8 questões"
     itens: ItemSimulado[]
     chave: string                // onde o andamento fica guardado na sessão
+    notaAnterior?: number | null // a nota do último simulado desta mesma prova, para comparar
     resolucaoDe?: (questaoId: number) => Documento | null
     onsair: () => void
     onabrir: (questaoId: number) => void   // do resultado: abrir a questão no Praticar (o resultado continua guardado)
@@ -25,7 +29,7 @@
   } = $props()
 
   type Fase = 'fazendo' | 'corrigindo' | 'feito'
-  type Andamento = { fase: Fase; atual: number; inicio: number; fim: number | null; marcas: Record<number, Marca> }
+  type Andamento = { fase: Fase; atual: number; inicio: number; fim: number | null; marcas: Record<number, Marca>; vistas?: number[]; trocadas?: number }
   const guardado = (() => {
     try { return JSON.parse(sessionStorage.getItem(chave) ?? 'null') as Andamento | null } catch { return null }
   })()
@@ -37,10 +41,16 @@
   let fim = $state<number | null>(guardado?.fim ?? null)
   let marcas = $state<Record<number, Marca>>(guardado?.marcas ?? {})
   let confirmandoSaida = $state(false)
+  let confirmandoFim = $state(false)
   let salvando = $state(false)
+  let ampliada = $state(false)
+  let vistas = $state<number[]>(guardado?.vistas ?? [0])
+  let trocadas = $state(guardado?.trocadas ?? 0)   // marcas que o Praticar já tinha e a correção trocou
+  $effect(() => { if (!vistas.includes(atual)) vistas = [...vistas, atual] })
+  $effect(() => { void atual; ampliada = false })
 
   $effect(() => {
-    const andamento: Andamento = { fase, atual, inicio, fim, marcas: $state.snapshot(marcas) }
+    const andamento: Andamento = { fase, atual, inicio, fim, marcas: $state.snapshot(marcas), vistas: $state.snapshot(vistas), trocadas }
     try { sessionStorage.setItem(chave, JSON.stringify(andamento)) } catch { /* sem armazenamento: só não sobrevive a recarregar */ }
   })
   $effect(() => {
@@ -59,17 +69,24 @@
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60
     return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}:${String(seg).padStart(2, '0')}`
   }
+  const pagina = (x: ItemSimulado) => (x.fonte_id ? `${API_BASE}/api/materias/${encodeURIComponent(uid)}/fontes/${x.fonte_id}/pagina/${x.pagina ?? 1}` : null)
   const recorte = (id: number) => `${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${id}/recorte`
 
+  const naoVistas = $derived(questoes.length - new Set(vistas).size)
+  function pedirFim() {
+    if (naoVistas > 0) confirmandoFim = true
+    else terminar()
+  }
   function terminar() {
+    confirmandoFim = false
     fim = Date.now()
     fase = 'corrigindo'
     atual = 0
   }
 
   // sair: sem pedir confirmação só se não há nada a perder (menos de um minuto e nenhuma correção)
-  function pedirSaida() {
-    if (fase === 'feito' || (decorrido < 60 && !Object.values(marcas).some(Boolean))) sair()
+  function pedirSaida(peloTeclado = false) {
+    if (fase === 'feito' || (!peloTeclado && decorrido < 60 && !Object.values(marcas).some(Boolean))) sair()
     else confirmandoSaida = true
   }
   function sair() {
@@ -95,7 +112,7 @@
   const refazerPorTopico = $derived.by(() => {
     const g = new Map<string, ItemSimulado[]>()
     for (const x of questoes) {
-      if (marcas[x.id] !== 'err' && marcas[x.id] !== 'dub') continue
+      if (marcas[x.id] === 'ok') continue
       const t = x.topico ?? 'Sem tópico'
       g.set(t, [...(g.get(t) ?? []), x])
     }
@@ -105,6 +122,7 @@
   async function salvar() {
     salvando = true
     try {
+      trocadas = questoes.filter((x) => marcas[x.id] && marcaDe(x.id) && marcaDe(x.id) !== marcas[x.id]).length
       await Promise.all(questoes.filter((x) => marcas[x.id]).map((x) => marcar(x.id, marcas[x.id])))
       const registrado = await requisitar<SimuladoSaida>('POST', `/api/materias/${encodeURIComponent(uid)}/provas/simulados`, {
         titulo, duracao_s: decorrido, questao_ids: questoes.map((x) => x.id),
@@ -135,7 +153,14 @@
 
   function tecla(e: KeyboardEvent) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target)) return
-    if (e.key === 'Escape') { e.preventDefault(); if (confirmandoSaida) confirmandoSaida = false; else pedirSaida(); return }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      if (ampliada) ampliada = false
+      else if (confirmandoSaida || confirmandoFim) { confirmandoSaida = false; confirmandoFim = false }
+      else pedirSaida(true)
+      return
+    }
+    if (fase !== 'feito' && e.key.toLowerCase() === 'z') { e.preventDefault(); ampliada = !ampliada; return }
     if (fase === 'feito') return
     if (e.key === 'ArrowRight' && atual < questoes.length - 1) { e.preventDefault(); atual++ }
     else if (e.key === 'ArrowLeft' && atual > 0) { e.preventDefault(); atual-- }
@@ -160,16 +185,23 @@
       <span class="relogio numeros-tab" class:parado={fase !== 'fazendo'} aria-label={`Tempo: ${tempo(decorrido)}`} role="timer">{tempo(decorrido)}</span>
     {/if}
     {#if fase === 'fazendo'}
-      <button class="acao-forte" onclick={terminar}>Terminar e corrigir</button>
+      <button class="acao-forte" onclick={pedirFim}>Terminar e corrigir</button>
     {/if}
-    <button class="acao-texto" onclick={pedirSaida}>{fase === 'feito' ? 'Voltar às provas' : 'Sair'}</button>
+    <button class="acao-texto" onclick={() => pedirSaida()}>{fase === 'feito' ? 'Voltar às provas' : 'Sair'}</button>
   </header>
 
   {#if confirmandoSaida}
     <p class="alerta" role="alert">
       <span>Sair e perder este simulado{fase === 'corrigindo' ? ' e a correção' : ''}?</span>
       <button class="acao-texto perigo" onclick={sair}>Sair sem salvar</button>
-      <button class="acao-suave" onclick={() => (confirmandoSaida = false)}>Continuar o simulado</button>
+      <button class="acao-suave" onclick={() => (confirmandoSaida = false)}>{fase === 'corrigindo' ? 'Continuar a correção' : 'Continuar o simulado'}</button>
+    </p>
+  {/if}
+  {#if confirmandoFim}
+    <p class="alerta" role="alert">
+      <span>{naoVistas === 1 ? 'Falta 1 questão que você não viu' : `Faltam ${naoVistas} questões que você não viu`}. Terminar mesmo assim?</span>
+      <button class="acao-texto" onclick={terminar}>Terminar</button>
+      <button class="acao-suave" onclick={() => (confirmandoFim = false)}>Continuar o simulado</button>
     </p>
   {/if}
 
@@ -180,14 +212,18 @@
         <button class="passo {m ?? ''}" class:atual={i === atual} aria-current={i === atual ? 'step' : undefined}
           aria-label={`Questão ${nome(x, i)}${m ? `, ${SIMBOLO[m]}` : ''}`} onclick={() => (atual = i)}>{nome(x, i)}</button>
       {/each}
-      <span class="suave dica">{fase === 'fazendo' ? 'Resolva no papel; ← → andam' : 'Confira e marque: 1 ✓ · 2 ✗ · 3 ?'}</span>
+      <span class="suave dica">{fase === 'fazendo' ? 'Resolva no papel; ← → andam · Z amplia' : 'Confira e marque: 1 ✓ · 2 ✗ · 3 ? (vale metade)'}</span>
     </nav>
 
     {#key q.id}
       {#if misturado}<p class="origem suave">{q.codigo} · questão {q.rotulo}</p>{/if}
-      <figure class="folha">
+      <figure class="folha" class:ampliada>
         <img src={recorte(q.id)} alt={`Questão ${q.rotulo} da ${q.codigo}`} />
       </figure>
+      <p class="ver-mais suave">
+        <button class="acao-texto" aria-pressed={ampliada} onclick={() => (ampliada = !ampliada)}>{ampliada ? 'tamanho normal' : 'ampliar'}</button>
+        {#if pagina(q)}· <a class="acao-texto" href={pagina(q)} target="_blank" rel="noopener" title="Se o recorte saiu cortado, a página inteira da prova">página inteira ↗</a>{/if}
+      </p>
     {/key}
 
     {#if fase === 'corrigindo'}
@@ -228,11 +264,13 @@
   {:else}
     <div class="resultado">
       <p class="nota">
-        {#if nota !== null}<span class="valor numeros-tab">{virgula(nota)}</span><span class="suave">nota estimada · {tempo(decorrido)}</span>{/if}
+        {#if nota !== null}<span class="valor numeros-tab">{virgula(nota)}</span><span class="suave">nota estimada · {tempo(decorrido)}{notaAnterior !== null ? ` · antes ${virgula(notaAnterior)}` : ''}</span>{/if}
       </p>
       <p class="placar numeros-tab">
         <span class="ok">{contagem.ok} ✓</span><span class="err">{contagem.err} ✗</span><span class="dub">{contagem.dub} ?</span>
+        {#if questoes.length - corrigidas}<span class="suave">{questoes.length - corrigidas} sem correção (contam como erradas)</span>{/if}
       </p>
+      {#if trocadas}<p class="suave aviso">{trocadas === 1 ? '1 marca que você tinha no Praticar foi trocada' : `${trocadas} marcas que você tinha no Praticar foram trocadas`} pela correção.</p>{/if}
       {#if refazerPorTopico.length}
         <h3 class="rotulo">Para refazer, por tópico</h3>
         <div class="refazer">
@@ -240,7 +278,7 @@
             <span class="topico" title={topico}>{topico}</span>
             <span class="questoes">
               {#each lista as x (x.id)}
-                <button class="acao-texto" onclick={() => onabrir(x.id)}>{x.codigo} #{x.rotulo} {SIMBOLO[marcas[x.id] ?? 'err']}</button>
+                <button class="acao-texto" onclick={() => onabrir(x.id)}>{x.codigo} #{x.rotulo} {marcas[x.id] ? SIMBOLO[marcas[x.id]!] : '— sem correção'}</button>
               {/each}
             </span>
           {/each}
@@ -271,6 +309,11 @@
   .origem { margin: 0 0 -0.6rem; font-size: 0.9rem; }
   .folha { margin: 0; min-height: 10rem; padding: 1rem 1.2rem; border-radius: var(--raio); background: #f7f1e6; }
   .folha img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+  /* ampliada: o dobro da largura, rolando dentro da folha */
+  .folha.ampliada { overflow-x: auto; }
+  .folha.ampliada img { width: 200%; max-width: none; }
+  .ver-mais { margin: -0.6rem 0 0; font-size: 0.85rem; display: flex; gap: 0.4rem; align-items: baseline; }
+  .aviso { margin: 0; font-size: 0.9rem; }
   .resolucao { display: grid; gap: 0.5rem; }
   .texto-resolucao { max-width: 46rem; padding-left: 1rem; border-left: 1px solid var(--fio); }
   .pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1.2rem; }

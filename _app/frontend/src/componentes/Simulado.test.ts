@@ -46,6 +46,7 @@ test('na correção, 1 2 3 marcam e avançam; salvar grava as marcas, registra o
   const onregistrado = vi.fn()
   render(Simulado, props({ onregistrado }))
   await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar' }))
   await userEvent.keyboard('1')   // questão 1 ✓ (2 pontos) e vai para a 2
   expect(screen.getByRole('img', { name: 'Questão 2 da EE3 26.1' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '? Dúvida' }))   // 3 pontos, meia
@@ -65,6 +66,7 @@ test('do resultado, abrir uma questão para refazer não perde o resultado (fica
   const onabrir = vi.fn()
   const { unmount } = render(Simulado, props({ onabrir }))
   await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar' }))
   await userEvent.keyboard('2')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar correção (1/2)' }))
   await userEvent.click(await screen.findByRole('button', { name: 'EE3 26.1 #1 ✗' }))
@@ -82,14 +84,15 @@ test('recarregar no meio continua o simulado de onde estava', async () => {
   expect(screen.getByRole('img', { name: 'Questão 2 da EE3 26.1' })).toBeInTheDocument()
 })
 
-test('sair com correção feita pede confirmação; "Continuar o simulado" fica', async () => {
+test('sair com correção feita pede confirmação; "Continuar a correção" fica', async () => {
   const onsair = vi.fn()
   render(Simulado, props({ onsair }))
   await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar' }))
   await userEvent.keyboard('1')
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
   expect(screen.getByRole('alert')).toHaveTextContent('Sair e perder este simulado e a correção?')
-  await userEvent.click(screen.getByRole('button', { name: 'Continuar o simulado' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar a correção' }))
   expect(onsair).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
   await userEvent.click(screen.getByRole('button', { name: 'Sair sem salvar' }))
@@ -104,4 +107,39 @@ test('montado de várias provas: numera 1..N e mostra de que prova é cada quest
   expect(screen.getByText('EE2 25.2 · questão 4')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Questão 2' }))
   expect(screen.getByText('Final 24.1 · questão 2')).toBeInTheDocument()
+})
+
+test('terminar com questões não vistas pede confirmação', async () => {
+  render(Simulado, props())
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Falta 1 questão que você não viu')
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar o simulado' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Próxima ›' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('group', { name: /Correção/ })).toBeInTheDocument()
+})
+
+test('questão sem correção entra no "para refazer" e o resultado diz quantas ficaram sem', async () => {
+  render(Simulado, props())
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar' }))
+  await userEvent.keyboard('1')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar correção (1/2)' }))
+  expect(await screen.findByText('1 sem correção (contam como erradas)')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'EE3 26.1 #2 — sem correção' })).toBeInTheDocument()
+})
+
+test('Z amplia a questão e a página inteira fica a um clique; a nota anterior aparece no resultado', async () => {
+  const comPagina = itens.map((x) => ({ ...x, fonte_id: 20, pagina: 1 }))
+  render(Simulado, props({ itens: comPagina, notaAnterior: 4.5 }))
+  await userEvent.keyboard('z')
+  expect(screen.getByRole('button', { name: 'tamanho normal' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('link', { name: 'página inteira ↗' })).toHaveAttribute('href', expect.stringContaining('/fontes/20/pagina/1'))
+  await userEvent.click(screen.getByRole('button', { name: 'Próxima ›' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
+  await userEvent.keyboard('1')
+  await userEvent.keyboard('1')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar correção (2/2)' }))
+  expect(await screen.findByText(/antes 4,5/)).toBeInTheDocument()
 })

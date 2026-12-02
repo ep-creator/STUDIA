@@ -372,5 +372,22 @@ test('os simulados feitos aparecem com a data, a nota e o tempo', async () => {
   const feitos = await screen.findByRole('list', { name: 'Simulados feitos' })
   expect(feitos).toHaveTextContent('01/12')
   expect(feitos).toHaveTextContent('6,5')
-  expect(feitos).toHaveTextContent('3/5 · 52 min')
+  expect(feitos).toHaveTextContent('3 ✓ de 5 · 52 min')
+  // a linha abre as questões daquele simulado
+  await userEvent.click(within(feitos).getByRole('button', { name: /EE3 26\.1/ }))
+  expect(within(feitos).getByRole('button', { name: 'EE1 26.1 #1, acerto' })).toBeInTheDocument()
+})
+
+test('a prova já feita em simulado vai para o fim das sugestões, com a nota', async () => {
+  respostaProvas = dadosProvas()
+  respostaProvas.provas[1].questoes[0].topicos = [{ id: 1, titulo: 'Produto vetorial', unidade: 1, origem: 'agente', confianca: 0.9 }]
+  simuladosFeitos = [{ id: 1, titulo: 'EE1 26.1', feito_em: '2026-12-01T20:00:00', duracao_s: 40, questoes: 2,
+    acertos: 1, erros: 1, duvidas: 0, nota: 3.4, questao_ids: [501] }]
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
+  await within(inicio).findByText(/feito, 3,4/)
+  const sugestoes = within(inicio).getAllByRole('button', { name: /^(EE1 26\.1|Final 25\.2) ·/ }).map((b) => b.textContent)
+  expect(sugestoes[0]).toMatch(/^Final 25\.2/)
+  expect(sugestoes[1]).toMatch(/^EE1 26\.1.*feito, 3,4/)
+  expect(within(inicio).getByRole('list', { name: 'Simulados feitos' })).toHaveTextContent('40 s')
 })

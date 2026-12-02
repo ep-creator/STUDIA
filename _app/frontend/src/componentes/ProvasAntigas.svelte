@@ -59,7 +59,7 @@
   let situacao = $state<Situacao>('todas')
   // filtro por tipo de prova (EE1, EE2, EE3, 2Ch, Final); o tópico vem dos "mais cobrados"
   let tipo = $state<string | null>(null)
-  type SimuladoAberto = { titulo: string; itens: ItemSimulado[] }
+  type SimuladoAberto = { titulo: string; itens: ItemSimulado[]; notaAnterior?: number | null }
   let simulado = $state<SimuladoAberto | null>(null)
   let mostrarSimulado = $state(true)
   let simulados = $state<SimuladoSaida[]>([])
@@ -81,11 +81,12 @@
     return t ? curto(legivel(t.titulo)) : q.fora_ementa ? 'Fora da ementa' : 'Sem tópico'
   }
   const itemDe = (p: ProvaSaida, q: QuestaoProvaSaida): ItemSimulado =>
-    ({ id: q.id, rotulo: q.rotulo, codigo: p.codigo, pontos: pontosDe(q.enunciado_md ?? ''), topico: topicoDe(q) })
+    ({ id: q.id, rotulo: q.rotulo, codigo: p.codigo, pontos: pontosDe(q.enunciado_md ?? ''), topico: topicoDe(q), fonte_id: p.fonte_id, pagina: q.pagina_pdf })
   const daProva = (p: ProvaSaida): SimuladoAberto => ({ titulo: p.codigo, itens: p.questoes.map((q) => itemDe(p, q)) })
 
   function iniciarSimulado(s: SimuladoAberto) {
     selecionada = null
+    s = { ...s, notaAnterior: ultimaNota.get(s.titulo) ?? null }
     try {
       sessionStorage.removeItem(chaveAndamento)   // um simulado novo começa do zero
       sessionStorage.setItem(chaveItens(), JSON.stringify(s))
@@ -101,6 +102,8 @@
 
   // simulado montado: os tópicos que caem NESTA prova (o programa de cada semestre muda), quantas questões
   let montando = $state(false)
+  let painelMontar = $state<HTMLElement>()
+  $effect(() => { if (montando) requestAnimationFrame(() => painelMontar?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })) })
   let escolhidos = $state<number[]>([])
   let quantos = $state(8)
   const chaveEscolhidos = () => `studia.simulado.topicos.${uid}.${unidade ?? 0}`
@@ -445,7 +448,8 @@
       if (!paraRevisar(q.id)) continue
       const achadaQ = (dados?.provas ?? []).flatMap((p) => p.questoes.map((x) => ({ p, x }))).find((y) => y.x.id === q.id)
       if (!achadaQ) continue
-      const t = achadaQ.x.topicos.find((tt) => tt.unidade === unidade) ?? achadaQ.x.topicos[0] ?? null
+      const t = (topico !== null ? achadaQ.x.topicos.find((tt) => tt.id === topico) : null)
+        ?? achadaQ.x.topicos.find((tt) => tt.unidade === unidade) ?? achadaQ.x.topicos[0] ?? null
       const chave = t?.id ?? null
       const g = grupos.get(chave) ?? { titulo: t ? curto(legivel(t.titulo)) : 'Sem tópico', questoes: [] }
       g.questoes.push({ id: q.id, rotulo: achadaQ.x.rotulo, codigo: achadaQ.p.codigo, marca: marcaQ(q.id) })
@@ -455,12 +459,31 @@
   })
 
   // simulado: as provas mais recentes do recorte, começando pela do tipo desta unidade (EE3 na 3ª)
+  // a última nota de cada simulado feito (pelo título)
+  const ultimaNota = $derived.by(() => {
+    const m = new Map<string, number | null>()
+    for (const sm of simulados) if (!m.has(sm.titulo)) m.set(sm.titulo, sm.nota)
+    return m
+  })
   const sugestoesSimulado = $derived.by(() => {
     const preferida = unidade !== null ? `EE${unidade}` : null
-    const provas = [...doEscopo.map((x) => x.prova)]
-      .sort((a, b) => (b.semestre ?? '').localeCompare(a.semestre ?? '') || ordemTipo(semSemestre(a)) - ordemTipo(semSemestre(b)))
-    return [...provas.filter((p) => tipoDaProva(p) === preferida), ...provas.filter((p) => tipoDaProva(p) !== preferida)].slice(0, 3)
+    const feitasDe = (p: ProvaSaida) => p.questoes.filter((q) => trabalhada(q.id)).length / Math.max(1, p.questoes.length)
+    return [...doEscopo.map((x) => x.prova)]
+      .sort((a, b) => Number(ultimaNota.has(a.codigo)) - Number(ultimaNota.has(b.codigo))
+        || Number(tipoDaProva(b) === preferida) - Number(tipoDaProva(a) === preferida)
+        || feitasDe(a) - feitasDe(b)
+        || (b.semestre ?? '').localeCompare(a.semestre ?? ''))
+      .slice(0, 3)
   })
+  // o histórico desta unidade: simulados com alguma questão dos tópicos dela
+  const idsDaUnidade = $derived.by(() => {
+    const ids = new Set(topicosDaUnidade.map((t) => t.id))
+    return new Set((dados?.provas ?? []).flatMap((p) => p.questoes.filter((q) => q.topicos.some((t) => ids.has(t.id))).map((q) => q.id)))
+  })
+  const simuladosDaUnidade = $derived(simulados.filter((sm) => sm.questao_ids.some((id) => idsDaUnidade.has(id))))
+  const infoQuestao = $derived(new Map((dados?.provas ?? []).flatMap((p) => p.questoes.map((q) => [q.id, { codigo: p.codigo, rotulo: q.rotulo }] as const))))
+  let historicoAberto = $state<number | null>(null)
+  const duracao = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`)
 
   // candidatas do simulado montado: questões na ementa com algum tópico escolhido; primeiro as não feitas e as
   // mais recentes, e uma de cada tópico por vez (para a prova não sair toda de um assunto só)
@@ -678,10 +701,10 @@
   </div>
 {:else}
   {#if simulado && mostrarSimulado}
-    <Simulado {uid} titulo={simulado.titulo} itens={simulado.itens} chave={chaveAndamento}
+    <Simulado {uid} titulo={simulado.titulo} itens={simulado.itens} chave={chaveAndamento} notaAnterior={simulado.notaAnterior ?? null}
       resolucaoDe={(id) => resolucoesPorQuestao.get(id) ?? null}
       onsair={fecharSimulado}
-      onabrir={(id) => { mostrarSimulado = false; selecionada = id }}
+      onabrir={(id) => { mostrarSimulado = false; situacao = 'revisar'; selecionada = id }}
       onregistrado={(r) => (simulados = [r, ...simulados])} />
   {:else}
   <div class="provas" class:com-aberta={!!achada}>
@@ -773,7 +796,7 @@
                 {@const feitas = x.escopo.filter((q) => trabalhada(q.id)).length}
                 <div class="prova">
                   <button class="codigo" tabindex="-1" title={`${p.codigo} · ${feitas} de ${x.escopo.length} feitas`} aria-label={`Abrir ${p.codigo}`}
-                    onclick={() => (selecionada = x.visiveis[0]?.id ?? selecionada)}>{codigoQuebravel(semSemestre(p))}</button>
+                    onclick={() => (selecionada = x.visiveis[0]?.id ?? selecionada)}>{codigoQuebravel(semSemestre(p).replace(/\((\S+)[^)]*\)/, '($1)'))}</button>
                   <span class="numeros">
                     {#each p.questoes as q (q.id)}
                       {#if vis.has(q.id) || (doEsc.has(q.id) && marcaQ(q.id))}
@@ -797,7 +820,7 @@
                           onclick={() => (selecionada = q.id)}>{q.rotulo}</button>
                       {/if}
                     {/each}
-                    <button class="acao-texto fazer-simulado" title="Fazer esta prova inteira, com o relógio"
+                    <button class="acao-texto fazer-simulado" tabindex="-1" title="Fazer esta prova inteira, com o relógio"
                       aria-label={`Fazer ${p.codigo} como simulado`} onclick={() => iniciarSimulado(daProva(p))}>simulado</button>
                   </span>
                 </div>
@@ -932,7 +955,7 @@
                     <button class="cobrado" class:ativo={topico === t.id} aria-pressed={topico === t.id} title={t.titulo}
                       aria-label={`${t.titulo}: em ${t.provas} de ${t.de} provas; você acertou ${t.ok} de ${t.total}`}
                       onclick={() => (topico = topico === t.id ? null : t.id)}>
-                      <span class="nome">{curto(t.titulo)}</span>
+                      <span class="nome">{t.titulo}</span>
                       <span class="frequencia" aria-hidden="true"><span style:width={`${(100 * t.provas) / t.de}%`}></span></span>
                       <span class="suave numeros-tab">{t.provas}</span>
                       <span class="dominio" title={`${t.ok} certas · ${t.revisar} para revisar · ${t.total - t.ok - t.revisar} a fazer`}>
@@ -940,7 +963,7 @@
                           <span class="feito" style:width={`${(100 * t.ok) / Math.max(1, t.total)}%`}></span>
                           <span class="erros" style:width={`${(100 * t.revisar) / Math.max(1, t.total)}%`}></span>
                         </span>
-                        <span class="suave numeros-tab">{t.ok}/{t.total}</span>
+                        <span class="suave numeros-tab">{t.ok} ✓</span>
                       </span>
                     </button>
                   {/each}
@@ -967,26 +990,41 @@
                   <h3 class="rotulo" title="Uma prova inteira, uma questão por vez, com o relógio; a correção é no fim">Simulado</h3>
                   <span class="provas-simulado">
                     {#each sugestoesSimulado as pr (pr.id)}
-                      <button class="acao-suave" onclick={() => iniciarSimulado(daProva(pr))}>{pr.codigo} <span class="suave">· {pr.questoes.length}</span></button>
+                      <button class="acao-suave" onclick={() => iniciarSimulado(daProva(pr))}>{pr.codigo} <span class="suave">· {pr.questoes.length}{ultimaNota.has(pr.codigo) ? ` · feito, ${String(ultimaNota.get(pr.codigo) ?? '–').replace('.', ',')}` : ''}</span></button>
                     {/each}
                     <button class="acao-texto" aria-expanded={montando} onclick={() => (montando ? (montando = false) : abrirMontagem())}>
                       {montando ? 'fechar' : 'Montar com tópicos…'}
                     </button>
                   </span>
-                  {#if simulados.length}
+                  {#if simuladosDaUnidade.length}
                     <ul class="feitos" aria-label="Simulados feitos">
-                      {#each simulados.slice(0, 4) as sm (sm.id)}
+                      {#each simuladosDaUnidade.slice(0, 4) as sm (sm.id)}
                         <li>
-                          <span class="suave numeros-tab">{sm.feito_em.slice(8, 10)}/{sm.feito_em.slice(5, 7)}</span>
-                          <span class="nome">{sm.titulo}</span>
-                          <span class="numeros-tab">{sm.nota !== null ? String(sm.nota).replace('.', ',') : '–'}</span>
-                          <span class="suave numeros-tab">{sm.acertos}/{sm.questoes} · {Math.round(sm.duracao_s / 60)} min</span>
+                          <button class="linha-feito" aria-expanded={historicoAberto === sm.id}
+                            onclick={() => (historicoAberto = historicoAberto === sm.id ? null : sm.id)}>
+                            <span class="suave numeros-tab">{sm.feito_em.slice(8, 10)}/{sm.feito_em.slice(5, 7)}</span>
+                            <span class="nome">{sm.titulo}</span>
+                            <span class="numeros-tab">{sm.nota !== null ? String(sm.nota).replace('.', ',') : '–'}</span>
+                            <span class="suave numeros-tab">{sm.acertos} ✓ de {sm.questoes} · {duracao(sm.duracao_s)}</span>
+                          </button>
+                          {#if historicoAberto === sm.id}
+                            <span class="questoes-feito">
+                              {#each sm.questao_ids as id (id)}
+                                {@const info = infoQuestao.get(id)}
+                                {@const m = marcaQ(id)}
+                                {#if info}
+                                  <button class="questao {m ?? ''}" aria-label={`${info.codigo} #${info.rotulo}${m ? `, ${NOME_MARCA[m]}` : ''}`}
+                                    onclick={() => { situacao = 'todas'; selecionada = id }}>{info.codigo.replace(/\s*\(.*?\)/g, '')} #{info.rotulo}</button>
+                                {/if}
+                              {/each}
+                            </span>
+                          {/if}
                         </li>
                       {/each}
                     </ul>
                   {/if}
                   {#if montando}
-                    <div class="montar" role="group" aria-label="Montar simulado com tópicos">
+                    <div class="montar" role="group" aria-label="Montar simulado com tópicos" bind:this={painelMontar}>
                       <p class="suave">Marque o que cai na sua prova (o programa muda de um semestre para outro). O número é quantas questões há do tópico.</p>
                       {#each topicosPorUnidade as [u, lista] (u)}
                         <fieldset class="unidade-topicos">
@@ -1094,7 +1132,7 @@
   .revisar { font-size: 0.9rem; color: var(--err); }
   /* os tópicos que mais caem: uma linha cada, o nome cortado e os números à direita */
   /* tópico · barra de frequência · em quantas provas: uma linha cada, sem frase */
-  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) 4rem 1.6rem 6.5rem; align-items: center; gap: 0.35rem 0.8rem; width: min(42rem, 100%); font-size: 0.95rem; }
+  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) 4rem 1.6rem 6rem; align-items: center; gap: 0.35rem 0.8rem; width: min(42rem, 100%); font-size: 0.95rem; }
   .cobrados h3 { grid-column: 1 / 2; margin: 0 0 0.1rem; font-weight: 400; }
   .cabeca-provas { grid-column: 2 / 4; }
   .cabeca-voce { grid-column: 4; }
@@ -1109,9 +1147,12 @@
   .questoes-revisar { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
   .questoes-revisar .questao { min-width: 0; font-size: 0.92rem; }
   .bloco-simulado { display: grid; gap: 0.4rem; }
-  .feitos { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.25rem 1rem; font-size: 0.9rem; width: min(30rem, 100%); }
-  .feitos li { display: contents; }
-  .feitos .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .feitos { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.9rem; width: min(34rem, 100%); }
+  .linha-feito { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) 2rem 8rem; gap: 1rem; align-items: baseline; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .linha-feito .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (hover: hover) { .linha-feito:hover .nome { text-decoration: underline; text-decoration-color: var(--destaque); text-underline-offset: 3px; } }
+  .questoes-feito { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0.1rem 0 0.4rem 3.6rem; }
+  .questoes-feito .questao { min-width: 0; font-size: 0.9rem; }
   .provas-simulado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
   .montar { display: grid; gap: 0.7rem; width: min(46rem, 100%); padding-top: 0.4rem; }
   .montar > p { margin: 0; font-size: 0.9rem; }
@@ -1131,7 +1172,7 @@
     .cobrados { grid-template-columns: minmax(0, 1fr) 3rem 1.4rem 4.5rem; column-gap: 0.6rem; }
   }
   .cobrado.ativo .nome { text-decoration-color: var(--destaque); font-weight: 500; }
-  .cobrado .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
+  .cobrado .nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
   @media (hover: hover) { .cobrado:hover .nome { text-decoration-color: var(--destaque); } }
 
   /* os tópicos da questão: uma linha de texto sob o título; editar abre os controles no mesmo lugar */
