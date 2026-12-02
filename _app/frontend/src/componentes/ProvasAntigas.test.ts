@@ -93,26 +93,32 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
+// o filtro é o Seletor do app (a lista nativa abre branca no tema escuro)
+const gatilhoFiltro = () => screen.getByRole('button', { name: /^Filtrar questões por tópico:/ })
+async function filtrar(opcao: string) {
+  await userEvent.click(gatilhoFiltro())
+  await userEvent.click(screen.getByRole('option', { name: opcao }))
+}
+
 test('filtra por unidade ativa por padrão, permite Sem tópico / Fora da ementa e Só não feitas', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
-  expect(await screen.findByText('EE1 26.1')).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Provas de 2026.1' })).toBeInTheDocument()
   // No filtro da 1ª unidade, Q1 (#501) aparece, e Final 25.2 (U2 + fora da ementa) fica escondida
-  expect(screen.queryByText('Final 25.2')).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Provas de 2025.2' })).toBeNull()
 
-  const seletor = screen.getByLabelText('Filtrar questões por tópico') as HTMLSelectElement
-  await userEvent.selectOptions(seletor, 'todas')
-  expect(await screen.findByText('Final 25.2')).toBeInTheDocument()
+  await filtrar('Todas as unidades')
+  expect(await screen.findByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
 
-  await userEvent.selectOptions(seletor, 'fora')
-  expect(screen.getByText('Final 25.2')).toBeInTheDocument()
-  expect(screen.queryByText('EE1 26.1')).toBeNull()
+  await filtrar('Fora da ementa')
+  expect(screen.getByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Provas de 2026.1' })).toBeNull()
 
-  await userEvent.selectOptions(seletor, 'sem')
-  expect(screen.getByText('EE1 26.1')).toBeInTheDocument()
-  expect(screen.queryByText('Final 25.2')).toBeNull()
+  await filtrar('Sem tópico')
+  expect(screen.getByRole('region', { name: 'Provas de 2026.1' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Provas de 2025.2' })).toBeNull()
 
   // Todas + Só não feitas esconde Q1 marcada ('ok')
-  await userEvent.selectOptions(seletor, 'unidade')
+  await filtrar('Todos os tópicos da 1ª unidade')
   await userEvent.click(screen.getByLabelText('Só não feitas'))
   expect(screen.getByText('Nenhuma questão encontrada neste filtro.')).toBeInTheDocument()
 })
@@ -136,10 +142,13 @@ test('chips de tópico no detalhe editam tópicos à mão via PUT', async () => 
   await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
 
   const detalhe = screen.getByRole('region', { name: 'Tópicos da questão' })
-  expect(within(detalhe).getByText('Produto vetorial')).toBeInTheDocument()
+  // em repouso, os tópicos são uma linha de texto sob o título; os controles aparecem em "editar"
+  expect(detalhe).toHaveTextContent('Produto vetorial')
+  expect(within(detalhe).queryByRole('button', { name: /^Adicionar tópico/ })).toBeNull()
+  await userEvent.click(within(detalhe).getByRole('button', { name: 'editar' }))
 
-  const add = within(detalhe).getByLabelText('Adicionar tópico') as HTMLSelectElement
-  await userEvent.selectOptions(add, '2')
+  await userEvent.click(within(detalhe).getByRole('button', { name: /^Adicionar tópico/ }))
+  await userEvent.click(within(detalhe).getByRole('option', { name: /^Elipse/ }))
   expect(await within(detalhe).findByText('Elipse')).toBeInTheDocument()
 })
 
@@ -154,17 +163,17 @@ test('logo depois de importar (nada classificado) mostra as provas sem tópico, 
   respostaProvas.pendentes_classificacao = respostaProvas.total_questoes
   render(ProvasAntigas, { painel: estadoMateria.painel!, intervalo: 5 })
 
-  expect(await screen.findByText('EE1 26.1')).toBeInTheDocument()
-  expect(screen.getByText('Final 25.2')).toBeInTheDocument()
-  expect((screen.getByLabelText('Filtrar questões por tópico') as HTMLSelectElement).value).toBe('sem')
+  expect(await screen.findByRole('region', { name: 'Provas de 2026.1' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Provas de 2025.2' })).toBeInTheDocument()
+  expect(gatilhoFiltro()).toHaveTextContent('Sem tópico')
   expect(screen.queryByRole('button', { name: 'Reclassificar todas' })).toBeNull()
 
   await userEvent.click(screen.getByRole('button', { name: /Classificar com IA/ }))
   respostaProvas = dadosProvas()
   estadoIA = { ...estadoIA, estado: 'pronto', lote_atual: 1, total_lotes: 1, classificadas: 4, custo_brl: 0.1 }
   expect(await screen.findByRole('button', { name: 'Reclassificar todas' })).toBeInTheDocument()
-  expect((screen.getByLabelText('Filtrar questões por tópico') as HTMLSelectElement).value).toBe('unidade')
-  expect(screen.queryByText('Final 25.2')).toBeNull()
+  expect(gatilhoFiltro()).toHaveTextContent('Todos os tópicos da 1ª unidade')
+  expect(screen.queryByRole('region', { name: 'Provas de 2025.2' })).toBeNull()
 })
 
 test('o código da prova não se repete quando o título é igual a ele', async () => {

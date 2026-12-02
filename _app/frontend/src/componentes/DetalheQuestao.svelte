@@ -3,6 +3,7 @@
   // área de ajuda em abas (IA, resposta do livro, resolução, fórmulas). O enunciado do livro aparece como a própria
   // página do PDF: o texto extraído de um livro de cálculo sai quebrado (∭ vira "xxx", √ vira "s", colunas se misturam)
   // e não dá para confiar nele. A resolução continua escondida até a aba ser aberta.
+  import type { Snippet } from 'svelte'
   import { API_BASE, requisitar, urlArquivo } from '../api/cliente'
   import { caminhoDaFonte } from '../estado/fontes'
   import { codigoQuebravel, semTituloRepetido } from '../apresentacao'
@@ -16,7 +17,7 @@
   type ListaDetalhe = { codigo: string; titulo: string; fonte_id: number | null }
   type QuestaoDetalhe = { id: number; rotulo: string; enunciado_md?: string; pagina_pdf?: number | null; linha?: number }
 
-  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], ehProva = false, onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
+  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], ehProva = false, abaixoDoTitulo, onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
     uid: string
     lista: ListaDetalhe
     questao: QuestaoDetalhe
@@ -27,6 +28,7 @@
     hrefResumo?: string         // o mesmo resumo na Biblioteca (para ler inteiro, com a largura toda)
     formulas?: Formula[]
     ehProva?: boolean
+    abaixoDoTitulo?: Snippet   // metadados da questão logo sob o título (os tópicos da prova antiga)
     onmarcar: (questaoId: number, marca: Marca) => void
     onproxima?: () => void
     onanterior?: () => void
@@ -152,6 +154,7 @@
       </span>
     {/if}
   </header>
+  {#if abaixoDoTitulo}{@render abaixoDoTitulo()}{/if}
 
   <div class="enunciado">
     {#if daLista && recorteLista !== 'falhou'}
