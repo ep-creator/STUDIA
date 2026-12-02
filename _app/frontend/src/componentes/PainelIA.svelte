@@ -456,7 +456,10 @@
   .alerta { padding: 0.5rem 0; border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio); display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; }
   .alerta p { margin: 0; flex-basis: 100%; }
   /* o campo e o gasto do mês ficam presos ao pé da coluna: uma resolução longa não os empurra para fora da vista */
-  form { display: grid; gap: 0.35rem; position: sticky; bottom: 0; z-index: 1; background: var(--fundo); padding: 0.5rem 0 0.4rem; }
+  form {
+    display: grid; gap: 0.35rem; position: sticky; bottom: 0; z-index: 1; padding: 0.5rem 0 0.4rem;
+    background: var(--fundo-preso, var(--fundo)); backdrop-filter: var(--desfoque-preso, none);
+  }
   :global(.gaveta) form { background: var(--lateral); }
   .oculto { display: none; }
   .pendentes { display: flex; flex-wrap: wrap; gap: 0.5rem; }

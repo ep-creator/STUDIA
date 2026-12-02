@@ -411,6 +411,12 @@
 :root[data-tema]:not([data-tema^='editorial-']) body {
   background: transparent;
 }
+/* o que fica preso por cima do conteúdo que rola (o campo da IA) não pinta um retângulo de cor lisa sobre o degradê:
+   quase transparente, com o que passa por baixo desfocado */
+:root[data-tema]:not([data-tema^='editorial-']) {
+  --fundo-preso: color-mix(in srgb, var(--fundo) 30%, transparent);
+  --desfoque-preso: blur(16px);
+}
 :root[data-tema]:not([data-tema^='editorial-']) {
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
