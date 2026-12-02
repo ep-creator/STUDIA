@@ -78,6 +78,6 @@
   .navegar-pagina { display: flex; align-items: center; gap: 0.9rem; font-variant-numeric: tabular-nums; }
   .folha { background: #f7f1e6; border-radius: var(--raio); padding: 0.4rem; overflow-x: auto; }
   .pagina-img { display: block; max-width: 100%; height: auto; margin: 0 auto; mix-blend-mode: multiply; }
-  :global([data-tema='editorial-escuro']) .folha { filter: brightness(0.94); }
+  :global([data-tema$='-escuro']) .folha { filter: brightness(0.94); }
   iframe { width: 100%; height: 78vh; border: 1px solid var(--borda); border-radius: var(--raio); background: #fff; }
 </style>

@@ -69,6 +69,23 @@
     }
   }
 
+  // O campo fica preso ao pé da coluna. Só ganha fundo próprio quando há conversa rolando por baixo dele:
+  // parado no lugar, deixa ver o fundo da tela (nos temas em degradê, um fundo liso virava um retângulo).
+  let campo = $state<HTMLFormElement>()
+  let peDoCampo = $state<HTMLDivElement>()
+  let preso = $state(false)
+  $effect(() => {
+    if (!campo || !peDoCampo || typeof IntersectionObserver !== 'function') return
+    let rolagem = campo.parentElement
+    while (rolagem && !/(auto|scroll)/.test(getComputedStyle(rolagem).overflowY)) rolagem = rolagem.parentElement
+    const observador = new IntersectionObserver(([e]) => {
+      const pe = e.rootBounds?.bottom ?? innerHeight
+      preso = !e.isIntersecting && e.boundingClientRect.top >= pe - 1
+    }, { root: rolagem ?? null })
+    observador.observe(peDoCampo)
+    return () => observador.disconnect()
+  })
+
   $effect(() => {
     void alvo
     void papel
@@ -385,7 +402,7 @@
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <form onsubmit={mandar} ondragover={(e) => e.preventDefault()} ondrop={aoSoltar}>
+  <form bind:this={campo} class:preso onsubmit={mandar} ondragover={(e) => e.preventDefault()} ondrop={aoSoltar}>
     <input bind:this={entradaArquivo} class="oculto" type="file" accept="image/*" multiple
       onchange={(e) => { const f = e.currentTarget.files; if (f?.length) void anexarArquivos(f); e.currentTarget.value = '' }} />
     <input bind:this={entradaCamera} class="oculto" type="file" accept="image/*" capture="environment"
@@ -420,6 +437,7 @@
       <button class="acao-texto enviar" type="submit" disabled={respondendo || enviandoAnexo || (!escrita.trim() && anexosPendentes.length === 0)}>Enviar<span aria-hidden="true"> ↵</span></button>
     </div>
   </form>
+  <div class="pe-do-campo" aria-hidden="true" bind:this={peDoCampo}></div>
 </section>
 
 {#if imagemAmpliada}
@@ -456,8 +474,11 @@
   .alerta { padding: 0.5rem 0; border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio); display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; }
   .alerta p { margin: 0; flex-basis: 100%; }
   /* o campo e o gasto do mês ficam presos ao pé da coluna: uma resolução longa não os empurra para fora da vista */
-  form { display: grid; gap: 0.35rem; position: sticky; bottom: 0; z-index: 1; background: var(--fundo); padding: 0.5rem 0 0.4rem; }
-  :global(.gaveta) form { background: var(--lateral); }
+  form { display: grid; gap: 0.35rem; position: sticky; bottom: 0; z-index: 1; background: var(--fundo-solto, var(--fundo)); padding: 0.5rem 0 0.4rem; }
+  form.preso { background: var(--fundo-preso, var(--fundo)); backdrop-filter: var(--desfoque-preso, none); }
+  :global(.gaveta) form, :global(.gaveta) form.preso { background: var(--lateral); backdrop-filter: none; }
+  /* marca onde o campo terminaria sem estar preso: fora da vista, o campo está por cima da conversa */
+  .pe-do-campo { height: 1px; margin-top: -1px; }
   .oculto { display: none; }
   .pendentes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .previa-item { position: relative; display: inline-block; }

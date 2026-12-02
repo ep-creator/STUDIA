@@ -357,7 +357,7 @@
   .recorte { margin: 0.8rem 0 0; display: grid; gap: 0.35rem; justify-items: start; }
   .papel { display: block; max-width: 100%; padding: 0.7rem 0.9rem; border-radius: var(--raio); background: #f7f1e6; isolation: isolate; box-sizing: border-box; }
   .papel img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
-  :global([data-tema='editorial-escuro']) .papel { filter: brightness(0.94); }
+  :global([data-tema$='-escuro']) .papel { filter: brightness(0.94); }
   .recorte.carregando { min-height: 3rem; }
   .ampliavel { border: 0; font: inherit; cursor: zoom-in; text-align: left; }
   /* prova no celular: na largura da tela (o tamanho natural passaria de 1000px); para ler, toca e amplia */
@@ -403,7 +403,7 @@
   .pagina { grid-column: 1 / -1; width: 100%; height: min(34rem, 47vh); border: 1px solid var(--fio); border-radius: var(--raio); background: #fff; }
   .folha-pagina { grid-column: 1 / -1; background: #f7f1e6; border-radius: var(--raio); padding: 0.4rem; }
   .folha-pagina img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
-  :global([data-tema='editorial-escuro']) .folha-pagina { filter: brightness(0.94); }
+  :global([data-tema$='-escuro']) .folha-pagina { filter: brightness(0.94); }
   .procurando { margin: 0.8rem 0 0; font-size: 0.9rem; }
   .livro p { margin: 0; }
   .formula { padding: 0.5rem 0; border-top: 1px solid var(--fio); }

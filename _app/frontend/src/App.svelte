@@ -16,12 +16,12 @@
   import BuscaMateria from './componentes/BuscaMateria.svelte'
   import { ajuda, digitando } from './estado/ajuda.svelte'
   import { busca } from './estado/busca.svelte'
-  import { erro } from './estado/avisos.svelte'
+  import { avisar, erro } from './estado/avisos.svelte'
   import { aoReconectar } from './estado/conexao.svelte'
   import { alvoDoDesfazer, atalhoDesfazer, desfazer } from './estado/desfazer'
   import { carregarPainel, estadoMateria, painelACarregar } from './estado/materia.svelte'
   import { haAlteracoes, podeSair } from './estado/saida'
-  import { acompanharSistema, aplicarTema } from './estado/tema.svelte'
+  import { acompanharSistema, aplicarTema, contarTecla, tema } from './estado/tema.svelte'
   import Cronograma from './rotas/Cronograma.svelte'
   import Documentos from './rotas/Documentos.svelte'
   import Formulario from './rotas/Formulario.svelte'
@@ -43,6 +43,11 @@
   const AREAS_ATALHO: Record<string, 'painel' | 'topicos' | 'listas' | 'documentos'> = { '1': 'painel', '2': 'topicos', '3': 'listas', '4': 'documentos' }
 
   function teclado(e: KeyboardEvent) {
+    // G cinco vezes seguidas (fora de campos de texto) mostra ou esconde os temas secretos
+    if (!digitando(e.target) && contarTecla(e)) {
+      avisar(tema.desbloqueado ? 'Temas secretos liberados' : 'Temas secretos escondidos')
+      return
+    }
     if (e.key === 'Escape' && menuAberto) {
       menuAberto = false
       return
