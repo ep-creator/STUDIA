@@ -14,6 +14,8 @@ const prova: ProvaSaida = {
   ],
 }
 
+const itensDa = (p: ProvaSaida) => p.questoes.map((q) => ({ id: q.id, rotulo: q.rotulo, codigo: p.codigo }))
+
 let marcados: { url: string; corpo: unknown }[]
 beforeEach(() => {
   marcados = []
@@ -26,7 +28,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 test('simulado: uma questão por vez com o relógio, sem marcas até corrigir', async () => {
-  render(Simulado, { uid: 'ab', prova, onsair: () => {}, onabrir: () => {} })
+  render(Simulado, { uid: 'ab', titulo: prova.codigo, itens: itensDa(prova), onsair: () => {}, onabrir: () => {} })
   const sim = screen.getByRole('region', { name: 'Simulado EE3 26.1' })
   expect(within(sim).getByRole('timer')).toBeInTheDocument()
   expect(within(sim).getByRole('img', { name: 'Questão 1 da EE3 26.1' })).toBeInTheDocument()
@@ -37,7 +39,7 @@ test('simulado: uma questão por vez com o relógio, sem marcas até corrigir', 
 
 test('na correção, 1 2 3 marcam e avançam; salvar grava as marcas e mostra o que refazer', async () => {
   const onabrir = vi.fn()
-  render(Simulado, { uid: 'ab', prova, onsair: () => {}, onabrir })
+  render(Simulado, { uid: 'ab', titulo: prova.codigo, itens: itensDa(prova), onsair: () => {}, onabrir })
   await userEvent.click(screen.getByRole('button', { name: 'Terminar e corrigir' }))
   await userEvent.keyboard('1')   // questão 1 ✓ e vai para a 2
   expect(screen.getByRole('img', { name: 'Questão 2 da EE3 26.1' })).toBeInTheDocument()
@@ -49,4 +51,13 @@ test('na correção, 1 2 3 marcam e avançam; salvar grava as marcas e mostra o 
   expect(screen.getByText('Para refazer')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'EE3 26.1 #2 ✗' }))
   expect(onabrir).toHaveBeenCalledWith(602)
+})
+
+test('montado de várias provas: numera 1..N e mostra de que prova é cada questão', async () => {
+  const itens = [{ id: 601, rotulo: '4', codigo: 'EE2 25.2' }, { id: 602, rotulo: '2', codigo: 'Final 24.1' }]
+  render(Simulado, { uid: 'ab', titulo: 'Montado · 2 questões', itens, onsair: () => {}, onabrir: () => {} })
+  expect(screen.getByRole('button', { name: 'Questão 1' })).toBeInTheDocument()
+  expect(screen.getByText('EE2 25.2 · questão 4')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Questão 2' }))
+  expect(screen.getByText('Final 24.1 · questão 2')).toBeInTheDocument()
 })

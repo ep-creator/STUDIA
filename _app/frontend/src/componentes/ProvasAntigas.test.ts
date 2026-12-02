@@ -319,3 +319,19 @@ test('o simulado começa pelo bloco do começo ou pelo código da prova no índi
   await userEvent.click(within(inicio).getByRole('button', { name: /^EE1 26\.1/ }))
   expect(screen.getByRole('region', { name: 'Simulado EE1 26.1' })).toBeInTheDocument()
 })
+
+test('simulado montado com os tópicos escolhidos (inclusive de outra unidade)', async () => {
+  localStorage.clear()
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Montar com tópicos…' }))
+  const montar = screen.getByRole('group', { name: 'Montar simulado com tópicos' })
+  // começa com os tópicos da unidade marcados
+  expect(within(montar).getByRole('checkbox', { name: /Produto vetorial/ })).toBeChecked()
+  expect(within(montar).getByRole('button', { name: 'Começar com 1' })).toBeInTheDocument()
+  // este semestre a 1ª unidade também cobra Elipse (da 2ª no programa)
+  await userEvent.click(within(montar).getByRole('checkbox', { name: /Elipse/ }))
+  await userEvent.click(within(montar).getByRole('button', { name: 'Começar com 2' }))
+  expect(screen.getByRole('region', { name: 'Simulado Montado · 2 questões' })).toBeInTheDocument()
+  // as não feitas vêm primeiro: a da Final 25.2 (a da EE1 já está marcada)
+  expect(screen.getByText('Final 25.2 · questão 1')).toBeInTheDocument()
+})

@@ -1,16 +1,18 @@
 <script lang="ts">
-  // Simulado: uma prova antiga feita como a de verdade. Uma questão por vez, o relógio correndo e nenhuma marca à
+  // Simulado: uma prova antiga (ou questões de várias, montadas por tópico) feita como a de verdade. Uma questão por vez, o relógio correndo e nenhuma marca à
   // vista; no fim, a correção (o aluno confere a própria resolução e marca ✓ ✗ ?), o tempo e o que refazer.
   // As marcas só vão para a matéria quando a correção é salva.
   import { API_BASE } from '../api/cliente'
-  import type { ProvaSaida } from '../api/tipos'
   import { codigoQuebravel } from '../apresentacao'
   import { digitando } from '../estado/ajuda.svelte'
   import { marcar, SIMBOLO, type Marca } from '../estado/marcacoes.svelte'
 
-  let { uid, prova, onsair, onabrir }: {
+  export type ItemSimulado = { id: number; rotulo: string; codigo: string }
+
+  let { uid, titulo, itens, onsair, onabrir }: {
     uid: string
-    prova: ProvaSaida
+    titulo: string               // "EE3 26.1" ou "Montado · 8 questões"
+    itens: ItemSimulado[]
     onsair: () => void
     onabrir: (questaoId: number) => void   // da correção: abrir a questão no Praticar, com a ajuda da IA
   } = $props()
@@ -29,7 +31,10 @@
     return () => clearInterval(relogio)
   })
 
-  const questoes = $derived(prova.questoes)
+  const questoes = $derived(itens)
+  // de uma prova só: os números dela; montado de várias: 1..N, e a origem aparece acima da questão
+  const misturado = $derived(new Set(itens.map((x) => x.codigo)).size > 1)
+  const nome = (x: ItemSimulado, i: number) => (misturado ? String(i + 1) : x.rotulo)
   const q = $derived(questoes[atual])
   const decorrido = $derived(Math.floor(((fim ?? agora) - inicio) / 1000))
   const tempo = (s: number) => {
@@ -73,11 +78,11 @@
 
 <svelte:window onkeydown={tecla} />
 
-<section class="simulado" aria-label={`Simulado ${prova.codigo}`}>
+<section class="simulado" aria-label={`Simulado ${titulo}`}>
   <header class="cabeca">
     <div class="titulo">
       <span class="rotulo">Simulado</span>
-      <h2>{codigoQuebravel(prova.codigo)}</h2>
+      <h2>{codigoQuebravel(titulo)}</h2>
     </div>
     <span class="relogio numeros-tab" class:parado={fase !== 'fazendo'} aria-label={`Tempo: ${tempo(decorrido)}`} role="timer">{tempo(decorrido)}</span>
     {#if fase === 'fazendo'}
@@ -91,21 +96,22 @@
       {#each questoes as x, i (x.id)}
         {@const m = fase === 'corrigindo' ? marcas[x.id] : null}
         <button class="passo {m ?? ''}" class:atual={i === atual} aria-current={i === atual ? 'step' : undefined}
-          aria-label={`Questão ${x.rotulo}${m ? `, ${SIMBOLO[m]}` : ''}`} onclick={() => (atual = i)}>{x.rotulo}</button>
+          aria-label={`Questão ${nome(x, i)}${m ? `, ${SIMBOLO[m]}` : ''}`} onclick={() => (atual = i)}>{nome(x, i)}</button>
       {/each}
       <span class="suave dica">{fase === 'fazendo' ? 'Resolva no papel; ← → andam' : 'Confira e marque: 1 ✓ · 2 ✗ · 3 ?'}</span>
     </nav>
 
     {#key q.id}
+      {#if misturado}<p class="origem suave">{q.codigo} · questão {q.rotulo}</p>{/if}
       <figure class="folha">
-        <img src={recorte(q.id)} alt={`Questão ${q.rotulo} da ${prova.codigo}`} />
+        <img src={recorte(q.id)} alt={`Questão ${q.rotulo} da ${q.codigo}`} />
       </figure>
     {/key}
 
     <footer class="pe">
       <button class="acao-texto" disabled={atual === 0} onclick={() => atual--}>‹ Anterior</button>
       {#if fase === 'corrigindo'}
-        <span class="marcar" role="group" aria-label={`Correção da questão ${q.rotulo}`}>
+        <span class="marcar" role="group" aria-label={`Correção da questão ${nome(q, atual)}`}>
           {#each ['ok', 'err', 'dub'] as const as m (m)}
             <button class="marca {m}" class:marcada={marcas[q.id] === m} aria-pressed={marcas[q.id] === m}
               onclick={() => (marcas[q.id] = marcas[q.id] === m ? null : m)}>{SIMBOLO[m]} {m === 'ok' ? 'Acertei' : m === 'err' ? 'Errei' : 'Dúvida'}</button>
@@ -132,12 +138,12 @@
         <h3 class="rotulo">Para refazer</h3>
         <ul class="refazer">
           {#each refazer as x (x.id)}
-            <li><button class="acao-texto" onclick={() => onabrir(x.id)}>{prova.codigo} #{x.rotulo} {SIMBOLO[marcas[x.id] ?? 'err']}</button></li>
+            <li><button class="acao-texto" onclick={() => onabrir(x.id)}>{x.codigo} #{x.rotulo} {SIMBOLO[marcas[x.id] ?? 'err']}</button></li>
           {/each}
         </ul>
         <p class="suave">Abra cada uma para ver a ajuda da IA e gravar a resolução.</p>
       {:else}
-        <p>Nenhuma para refazer nesta prova.</p>
+        <p>Nenhuma para refazer.</p>
       {/if}
     </div>
   {/if}
@@ -157,6 +163,7 @@
   .passo.err { color: var(--err); border-bottom: 3px double var(--err); }
   .passo.dub { color: var(--dub-texto); border-bottom: 2px dashed var(--dub); }
   .dica { margin-left: auto; font-size: 0.85rem; }
+  .origem { margin: 0 0 -0.6rem; font-size: 0.9rem; }
   .folha { margin: 0; padding: 1rem 1.2rem; border-radius: var(--raio); background: #f7f1e6; }
   .folha img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
   .pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1.2rem; }
