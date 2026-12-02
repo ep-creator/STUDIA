@@ -43,7 +43,7 @@
   --dub-texto: #f2c25b;
 }
 
-/* Temas secretos (G cinco vezes): cada um tirado de um degradê, com o fundo em degradê e um grão leve por cima.
+/* Temas secretos (G cinco vezes), vinte, cada um tirado de um degradê, com o fundo em degradê e um grão leve por cima.
    O degradê usa só a faixa do original em que o texto passa de 4,5:1; a cor viva entra como brilho num canto. */
 :root[data-tema='indigo-escuro'] {
   --fundo: #1f2346;
@@ -79,24 +79,6 @@
   --dub-texto: #f6d27e;
   --degrade: radial-gradient(110% 70% at 85% 110%, rgb(217 171 158 / 14%), transparent 60%),
     linear-gradient(175deg, #0e182c 0%, #162540 50%, #1f2c44 100%);
-}
-
-:root[data-tema='low-tide-claro'] {
-  --fundo: #dfe8dd;
-  --lateral: #d0ddd0;
-  --cartao: #eaf0e7;
-  --borda: #10232e;
-  --texto: #0f222c;
-  --suave: #304a51;
-  --destaque: #256a72;
-  --destaque-texto: #18525a;
-  --texto-sobre-destaque: #fff;
-  --ok: #1d5a22;
-  --err: #9a1818;
-  --dub: #8a6000;
-  --dub-texto: #5e4000;
-  --degrade: radial-gradient(130% 60% at 100% 110%, rgb(61 118 125 / 10%), transparent 60%),
-    linear-gradient(180deg, #e4ece1 0%, #d9e6dd 55%, #cfe0d9 100%);
 }
 
 :root[data-tema='plum-escuro'] {
@@ -136,12 +118,300 @@
     linear-gradient(180deg, #0e101b 0%, #150f1c 45%, #26111e 100%);
 }
 
+:root[data-tema='cedar-escuro'] {
+  --fundo: #26211d;
+  --lateral: #161310;
+  --cartao: #352f2b;
+  --borda: rgb(246 239 232 / 26%);
+  --texto: #f6efe8;
+  --suave: #bcb1a5;
+  --destaque: #d6ae84;
+  --destaque-texto: #d6ae84;
+  --texto-sobre-destaque: #26211d;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 110%, rgb(206 198 185 / 10%), transparent 62%),
+    linear-gradient(175deg, #1c1815 0%, #26211d 50%, #312a24 100%);
+}
+
+:root[data-tema='moon-claro'] {
+  --fundo: #dcd5c8;
+  --lateral: #dfd7c7;
+  --cartao: #f4efe5;
+  --borda: #161a21;
+  --texto: #161a21;
+  --suave: #3b3e45;
+  --destaque: #4b5572;
+  --destaque-texto: #373e53;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #1a471d;
+  --err: #7d1313;
+  --dub: #785300;
+  --dub-texto: #553800;
+  --degrade: radial-gradient(110% 70% at 100% 112%, rgb(116 120 131 / 24%), transparent 62%),
+    linear-gradient(175deg, #ebe2d0 0%, #dcd5c8 50%, #c6c6c9 100%);
+}
+
+:root[data-tema='kyoto-escuro'] {
+  --fundo: #13234a;
+  --lateral: #091129;
+  --cartao: #233154;
+  --borda: rgb(251 235 221 / 26%);
+  --texto: #fbebdd;
+  --suave: #c3b1ab;
+  --destaque: #f0a070;
+  --destaque-texto: #f0a375;
+  --texto-sobre-destaque: #13234a;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 112%, rgb(231 108 40 / 16%), transparent 62%),
+    linear-gradient(175deg, #0b1634 0%, #13234a 50%, #1b3059 100%);
+}
+
+:root[data-tema='moss-claro'] {
+  --fundo: #d0dac2;
+  --lateral: #d7dbcc;
+  --cartao: #f0f2ea;
+  --borda: #0a0e0d;
+  --texto: #0a0e0d;
+  --suave: #363e35;
+  --destaque: #405940;
+  --destaque-texto: #2e402e;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #18441b;
+  --err: #771212;
+  --dub: #724f00;
+  --dub-texto: #523600;
+  --degrade: radial-gradient(110% 70% at 100% 112%, rgb(94 118 94 / 24%), transparent 62%),
+    linear-gradient(175deg, #e4e8d8 0%, #d0dac2 50%, #b8c8ab 100%);
+}
+
+:root[data-tema='yuzu-claro'] {
+  --fundo: #eee4ad;
+  --lateral: #eeeacb;
+  --cartao: #fbf8e7;
+  --borda: #28301e;
+  --texto: #28301e;
+  --suave: #464c2e;
+  --destaque: #596525;
+  --destaque-texto: #444d1c;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #1e5321;
+  --err: #911616;
+  --dub: #875d00;
+  --dub-texto: #644200;
+  --degrade: radial-gradient(110% 70% at 100% 112%, rgb(153 164 85 / 28%), transparent 62%),
+    linear-gradient(175deg, #f7f2d4 0%, #eee4ad 50%, #ddd488 100%);
+}
+
+:root[data-tema='aurora-escuro'] {
+  --fundo: #0b1a12;
+  --lateral: #050806;
+  --cartao: #1b2921;
+  --borda: rgb(237 239 227 / 26%);
+  --texto: #edefe3;
+  --suave: #abb5b1;
+  --destaque: #9dbbe3;
+  --destaque-texto: #9dbbe3;
+  --texto-sobre-destaque: #0b1a12;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 60% 115%, rgb(72 127 72 / 28%), transparent 62%),
+    linear-gradient(175deg, #060a08 0%, #0b1a12 50%, #112819 100%);
+}
+
+:root[data-tema='sage-escuro'] {
+  --fundo: #162847;
+  --lateral: #0b1427;
+  --cartao: #253652;
+  --borda: rgb(238 238 224 / 26%);
+  --texto: #eeeee0;
+  --suave: #bdc4b9;
+  --destaque: #a8c78f;
+  --destaque-texto: #adca96;
+  --texto-sobre-destaque: #162847;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 112%, rgb(157 187 135 / 14%), transparent 62%),
+    linear-gradient(175deg, #0e1a32 0%, #162847 50%, #1e3658 100%);
+}
+
+:root[data-tema='kelp-escuro'] {
+  --fundo: #0d211d;
+  --lateral: #050e0b;
+  --cartao: #1e302b;
+  --borda: rgb(250 242 228 / 26%);
+  --texto: #faf2e4;
+  --suave: #bcbaa7;
+  --destaque: #d2c88c;
+  --destaque-texto: #d2c88c;
+  --texto-sobre-destaque: #0d211d;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 112%, rgb(165 164 110 / 16%), transparent 62%),
+    linear-gradient(175deg, #07120e 0%, #0d211d 50%, #14302b 100%);
+}
+
+:root[data-tema='fuji-claro'] {
+  --fundo: #f0d7c9;
+  --lateral: #ece3dc;
+  --cartao: #fbf5ef;
+  --borda: #20283b;
+  --texto: #20283b;
+  --suave: #3f4456;
+  --destaque: #495b89;
+  --destaque-texto: #374466;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #1c4d1f;
+  --err: #891515;
+  --dub: #7f5800;
+  --dub-texto: #5c3d00;
+  --degrade: radial-gradient(110% 70% at 100% 115%, rgb(122 137 168 / 28%), transparent 62%),
+    linear-gradient(175deg, #f7ece2 0%, #f0d7c9 50%, #d9cdd6 100%);
+}
+
+:root[data-tema='snow-claro'] {
+  --fundo: #e0e5eb;
+  --lateral: #e6e8ea;
+  --cartao: #f8f9fa;
+  --borda: #171a1f;
+  --texto: #171a1f;
+  --suave: #40464f;
+  --destaque: #455f7d;
+  --destaque-texto: #34475e;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #1c4f20;
+  --err: #8b1515;
+  --dub: #825a00;
+  --dub-texto: #5f3f00;
+  --degrade: radial-gradient(110% 70% at 100% 115%, rgb(89 95 107 / 16%), transparent 62%),
+    linear-gradient(175deg, #f2f4f6 0%, #e0e5eb 50%, #c9d2dc 100%);
+}
+
+:root[data-tema='lantern-escuro'] {
+  --fundo: #29304d;
+  --lateral: #1b2237;
+  --cartao: #373d57;
+  --borda: rgb(250 246 243 / 26%);
+  --texto: #faf6f3;
+  --suave: #d0cac5;
+  --destaque: #e8c48f;
+  --destaque-texto: #e8c591;
+  --texto-sobre-destaque: #29304d;
+  --ok: #a8e3b0;
+  --err: #ffb9b4;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 112%, rgb(227 201 164 / 14%), transparent 62%),
+    linear-gradient(175deg, #222c46 0%, #29304d 50%, #333555 100%);
+}
+
+:root[data-tema='tottori-escuro'] {
+  --fundo: #1b2c4f;
+  --lateral: #101b32;
+  --cartao: #2a395a;
+  --borda: rgb(244 240 235 / 26%);
+  --texto: #f4f0eb;
+  --suave: #cac3be;
+  --destaque: #e2b57a;
+  --destaque-texto: #e6be8b;
+  --texto-sobre-destaque: #1b2c4f;
+  --ok: #a8e3b0;
+  --err: #ffb2ad;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 112%, rgb(207 163 108 / 16%), transparent 62%),
+    linear-gradient(175deg, #142240 0%, #1b2c4f 50%, #24375b 100%);
+}
+
+:root[data-tema='autumn-escuro'] {
+  --fundo: #29170f;
+  --lateral: #180e09;
+  --cartao: #38261e;
+  --borda: rgb(251 238 224 / 26%);
+  --texto: #fbeee0;
+  --suave: #c2ab98;
+  --destaque: #e59a62;
+  --destaque-texto: #e6a06b;
+  --texto-sobre-destaque: #29170f;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 75% 115%, rgb(164 86 48 / 30%), transparent 62%),
+    linear-gradient(175deg, #1f120c 0%, #29170f 50%, #351d12 100%);
+}
+
+:root[data-tema='persimmon-claro'] {
+  --fundo: #efdad0;
+  --lateral: #e5e1e3;
+  --cartao: #f1f3f6;
+  --borda: #492116;
+  --texto: #492116;
+  --suave: #693c2e;
+  --destaque: #9f4324;
+  --destaque-texto: #77321b;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #1e5321;
+  --err: #8f1616;
+  --dub: #845b00;
+  --dub-texto: #614000;
+  --degrade: radial-gradient(110% 70% at 100% 115%, rgb(226 129 87 / 28%), transparent 62%),
+    linear-gradient(175deg, #e6eaee 0%, #efdad0 50%, #f3c9b2 100%);
+}
+
+:root[data-tema='low-tide-claro'] {
+  --fundo: #cde0d7;
+  --lateral: #d4ded4;
+  --cartao: #eef3ed;
+  --borda: #0b1319;
+  --texto: #0b1319;
+  --suave: #324548;
+  --destaque: #256168;
+  --destaque-texto: #1b474c;
+  --texto-sobre-destaque: #ffffff;
+  --ok: #1b4b1e;
+  --err: #821414;
+  --dub: #7d5600;
+  --dub-texto: #5a3b00;
+  --degrade: radial-gradient(110% 70% at 100% 115%, rgb(61 118 125 / 22%), transparent 62%),
+    linear-gradient(175deg, #e1eadf 0%, #cde0d7 50%, #b5d4cc 100%);
+}
+
+:root[data-tema='red-escuro'] {
+  --fundo: #140a0a;
+  --lateral: #080808;
+  --cartao: #241a1a;
+  --borda: rgb(244 239 235 / 26%);
+  --texto: #f4efeb;
+  --suave: #af9a99;
+  --destaque: #ef8a90;
+  --destaque-texto: #ef8a90;
+  --texto-sobre-destaque: #140a0a;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 55% 115%, rgb(155 31 27 / 42%), transparent 62%),
+    linear-gradient(175deg, #0a0a0a 0%, #140a0a 50%, #240d0c 100%);
+}
+
 /* grão: ruído cinza a 7% por cima do degradê, preso à janela como ele. Fica na raiz (que pinta a tela inteira,
    mesmo abaixo de uma página curta) e o body fica transparente para não cobrir */
-:root:is([data-tema^='indigo-'], [data-tema^='harbor-'], [data-tema^='low-tide-'], [data-tema^='plum-'], [data-tema^='shrine-']) body {
+:root[data-tema]:not([data-tema^='editorial-']) body {
   background: transparent;
 }
-:root:is([data-tema^='indigo-'], [data-tema^='harbor-'], [data-tema^='low-tide-'], [data-tema^='plum-'], [data-tema^='shrine-']) {
+:root[data-tema]:not([data-tema^='editorial-']) {
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
     var(--degrade);
