@@ -428,6 +428,13 @@
     return alvo === undefined ? null : () => { selecionada = alvo }
   }
 
+  // por que uma questão ficou de fora do filtro: o assunto dela (e a unidade, se for outra)
+  function porqueFora(q: QuestaoProvaSaida): string {
+    if (q.fora_ementa) return 'Fora da ementa'
+    if (!q.topicos.length) return 'Sem tópico'
+    return q.topicos.map((t) => legivel(t.titulo) + (t.unidade !== unidade ? ` (${t.unidade}ª)` : '')).join(' · ')
+  }
+
   function voltarAoIndice() {
     const era = selecionada
     selecionada = null
@@ -617,8 +624,10 @@
                           onclick={() => (selecionada = q.id)}
                         >{q.rotulo}</button>
                       {:else}
-                        <!-- fora do filtro: aparece apagada, para a prova não parecer cortada -->
-                        <span class="questao apagada" aria-hidden="true" title="Fora deste filtro">{q.rotulo}</span>
+                        <!-- fora do filtro: apagada, mas abre (e o título diz de que assunto é) -->
+                        <button class="questao apagada" data-questao={q.id} tabindex="-1" title={porqueFora(q)}
+                          aria-label={`${p.codigo} #${q.rotulo}, fora do filtro: ${porqueFora(q)}`}
+                          onclick={() => (selecionada = q.id)}>{q.rotulo}</button>
                       {/if}
                     {/each}
                   </span>
@@ -730,38 +739,33 @@
           <section class="inicio" aria-label="Por onde começar">
             <h2>{rotuloEscopo}</h2>
             {#if contas.total}
-              <p class="contas suave numeros-tab">
-                {contas.total} {contas.total === 1 ? 'questão' : 'questões'}{tipo ? ` de ${tipo}` : ''} · {contas.feitas} {contas.feitas === 1 ? 'feita' : 'feitas'}{contas.revisar ? ` · ${contas.revisar} para revisar` : ''}
-              </p>
+              <!-- progresso como no mapa de tópicos: verde o que foi feito, vermelho o que voltou para revisar -->
+              <div class="progresso" title={`${contas.feitas} de ${contas.total} questões feitas${contas.revisar ? `, ${contas.revisar} para revisar` : ''}`}>
+                <span class="fio-progresso" aria-hidden="true">
+                  <span class="feito" style:width={`${(100 * (contas.feitas - contas.revisar)) / contas.total}%`}></span>
+                  <span class="erros" style:width={`${(100 * contas.revisar) / contas.total}%`}></span>
+                </span>
+                <span class="numeros-tab"><strong>{contas.feitas}</strong><span class="suave">/{contas.total}</span></span>
+                {#if contas.revisar}<span class="revisar numeros-tab">{contas.revisar} para revisar</span>{/if}
+              </div>
               {#if escopo === 'fora'}
                 <p class="suave">Assuntos que não estão no programa atual: não devem cair na prova.</p>
               {/if}
               {#if maisCobrados.length}
                 <div class="cobrados">
-                  <h3 class="rotulo" title="Em quantas das provas o tópico apareceu">Mais cobrados</h3>
+                  <h3 class="rotulo">Mais cobrados</h3>
+                  <span class="rotulo cabeca-provas" title={`Em quantas das ${maisCobrados[0].de} provas o tópico caiu`}>provas</span>
                   {#each maisCobrados as t (t.id)}
                     <button class="cobrado" class:ativo={topico === t.id} aria-pressed={topico === t.id} title={t.titulo}
+                      aria-label={`${t.titulo}: em ${t.provas} de ${t.de} provas`}
                       onclick={() => (topico = topico === t.id ? null : t.id)}>
-                      <span class="nome">{t.titulo}</span>
-                      <span class="suave numeros-tab">{t.provas} de {t.de} provas{t.revisar ? ` · ${t.revisar} ✗?` : ''}</span>
+                      <span class="nome">{curto(t.titulo)}</span>
+                      <span class="frequencia" aria-hidden="true"><span style:width={`${(100 * t.provas) / t.de}%`}></span></span>
+                      <span class="suave numeros-tab">{t.provas}</span>
                     </button>
                   {/each}
                 </div>
               {/if}
-              <div class="acoes-inicio">
-                {#if proximaDoEscopo !== null && escopo === 'fora'}
-                  <button class="acao-texto" onclick={() => (selecionada = proximaDoEscopo)}>Ver mesmo assim</button>
-                {:else if proximaDoEscopo !== null}
-                  <button class="acao-forte" onclick={() => (selecionada = proximaDoEscopo)}>
-                    {contas.feitas ? 'Continuar' : 'Começar'} pela mais recente
-                  </button>
-                {:else if !contas.revisar}
-                  <p class="pronto">Todas feitas.</p>
-                {/if}
-                {#if contas.revisar}
-                  <button class={proximaDoEscopo === null ? 'acao-forte' : 'acao-texto'} onclick={refazerRevisar}>Refazer as ✗ e ?</button>
-                {/if}
-              </div>
             {:else if escopo === 'unidade' && dados.pendentes_classificacao > 0}
               <p class="suave">As questões ainda não têm tópico. Classifique com IA para ver as desta unidade, ou veja todas em <button class="acao-texto" onclick={() => (escopo = 'sem')}>sem tópico</button>.</p>
             {:else}
@@ -815,7 +819,7 @@
   .questao.selecionada { font-weight: 600; }
   .questao.selecionada:not(.ok):not(.err):not(.dub) { color: var(--texto); border-bottom-color: var(--destaque); }
   .questao.resolvida:not(.ok):not(.err):not(.dub) { color: var(--texto); border-bottom: 2px dotted var(--suave); }
-  .questao.apagada { color: color-mix(in srgb, var(--suave) 40%, transparent); cursor: default; }
+  .questao.apagada { color: color-mix(in srgb, var(--suave) 40%, transparent); }
   /* do recorte, mas escondida pela situação ("Só não feitas", "Só ✗ e ?"): a marca continua lá, mais fraca */
   .questao.recolhida { opacity: 0.45; }
   .rodape-lista { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.1rem; margin: 1.5rem 0 0; font-size: 0.85rem; }
@@ -825,19 +829,27 @@
   .inicio { display: grid; gap: 0.9rem; justify-items: start; max-width: 32rem; }
   .pronto { margin: 0; font-family: var(--fonte-titulo); font-size: 1.1rem; }
   .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
-  .contas { margin: -0.4rem 0 0; font-size: 0.92rem; }
-  .acoes-inicio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.3rem; }
-  .acoes-inicio p { margin: 0; }
+  .progresso { display: flex; align-items: center; gap: 0.8rem; margin-top: -0.3rem; }
+  .fio-progresso { width: 9rem; height: 3px; display: flex; background: var(--fio); border-radius: 2px; overflow: hidden; }
+  .fio-progresso .feito { background: var(--ok); }
+  .fio-progresso .erros { background: var(--err); }
+  .progresso strong { font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.25rem; }
+  .revisar { font-size: 0.9rem; color: var(--err); }
   /* os tópicos que mais caem: uma linha cada, o nome cortado e os números à direita */
-  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 0.9rem; width: min(32rem, 100%); font-size: 0.92rem; }
-  .cobrados h3 { grid-column: 1 / -1; margin: 0 0 0.1rem; font-weight: 400; }
-  .cobrado { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; padding: 0; border: 0; background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
+  /* tópico · barra de frequência · em quantas provas: uma linha cada, sem frase */
+  .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) 6rem 1.6rem; align-items: center; gap: 0.35rem 0.9rem; width: min(30rem, 100%); font-size: 0.95rem; }
+  .cobrados h3 { grid-column: 1 / 3; margin: 0 0 0.1rem; font-weight: 400; }
+  .cabeca-provas { text-align: right; }
+  .frequencia { display: block; height: 3px; border-radius: 2px; background: var(--fio); overflow: hidden; }
+  .frequencia span { display: block; height: 100%; background: color-mix(in srgb, var(--texto) 55%, transparent); }
+  .cobrado.ativo .frequencia span { background: var(--destaque); }
+  .cobrado .numeros-tab { text-align: right; }
+  .cobrado { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; padding: 0; border: 0; background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
   @media (max-width: 640px) {
-    .cobrados { grid-template-columns: minmax(0, 1fr); }
-    .cobrado { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .cobrados { grid-template-columns: minmax(0, 1fr) 3.5rem 1.4rem; column-gap: 0.6rem; }
   }
   .cobrado.ativo .nome { text-decoration-color: var(--destaque); font-weight: 500; }
-  .cobrado .nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
+  .cobrado .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
   @media (hover: hover) { .cobrado:hover .nome { text-decoration-color: var(--destaque); } }
 
   /* os tópicos da questão: uma linha de texto sob o título; editar abre os controles no mesmo lugar */

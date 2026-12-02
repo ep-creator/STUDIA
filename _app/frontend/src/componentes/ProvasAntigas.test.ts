@@ -135,13 +135,14 @@ test('a questão sem tópico aparece pelo link "sem tópico" da linha da IA', as
   expect(screen.getByRole('button', { name: 'EE1 26.1 #2' })).toBeInTheDocument()
 })
 
-test('o começo é curto: título, uma linha de números e os mais cobrados, que filtram ao clicar', async () => {
+test('o começo é curto: título, o progresso (feitas/total) e os mais cobrados, que filtram ao clicar', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
   expect(inicio).toHaveTextContent('1ª unidade')
-  expect(inicio).toHaveTextContent('1 questão · 1 feita')
+  expect(inicio).toHaveTextContent('1/1')
   expect(inicio).toHaveTextContent('Mais cobrados')
-  expect(inicio).toHaveTextContent('Todas feitas.')
+  // sem os botões de começar/refazer: as questões se abrem pelos números
+  expect(within(inicio).queryByRole('button', { name: /mais recente|Refazer/ })).toBeNull()
   const topico = within(inicio).getByRole('button', { name: /^Produto vetorial/ })
   await userEvent.click(topico)
   expect(topico).toHaveAttribute('aria-pressed', 'true')
@@ -149,15 +150,13 @@ test('o começo é curto: título, uma linha de números e os mais cobrados, que
   await userEvent.click(screen.getByRole('button', { name: 'Todos os tópicos' }))
   expect(topico).toHaveAttribute('aria-pressed', 'false')
 })
-
-test('"Continuar pela mais recente" abre a próxima não feita', async () => {
-  finalNaPrimeiraUnidade()
+test('um número fora do filtro abre a questão e diz de que assunto ela é', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
-  const inicio = await screen.findByRole('region', { name: 'Por onde começar' })
-  await userEvent.click(within(inicio).getByRole('button', { name: 'Continuar pela mais recente' }))
-  expect(await screen.findByRole('heading', { level: 2, name: 'Final 25.2 #1' })).toBeInTheDocument()
+  const fora = await screen.findByRole('button', { name: 'EE1 26.1 #2, fora do filtro: Sem tópico' })
+  expect(fora).toHaveAttribute('title', 'Sem tópico')
+  await userEvent.click(fora)
+  expect(await screen.findByRole('heading', { level: 2, name: 'EE1 26.1 #2' })).toBeInTheDocument()
 })
-
 test('da questão aberta dá para voltar ao começo', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
@@ -255,14 +254,11 @@ test('o código da prova não se repete quando o título é igual a ele', async 
   expect(cabeca.textContent).not.toMatch(/#1\s*EE1 26\.1/)
 })
 
-test('"fora da ementa" não ganha o botão de começar: só "Ver mesmo assim"', async () => {
+test('"fora da ementa" explica que não deve cair na prova', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await userEvent.click(await screen.findByRole('button', { name: '1 fora da ementa' }))
-  const inicio = screen.getByRole('region', { name: 'Por onde começar' })
-  expect(within(inicio).queryByRole('button', { name: /pela mais recente/ })).toBeNull()
-  expect(within(inicio).getByRole('button', { name: 'Ver mesmo assim' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Por onde começar' })).toHaveTextContent('não devem cair na prova')
 })
-
 test('a questão da prova amplia dentro do app e fecha com Esc', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
