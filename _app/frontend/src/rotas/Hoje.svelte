@@ -89,7 +89,19 @@
     .sort((a, b) => Number(b.estado === 'hoje') - Number(a.estado === 'hoje') || (b.ultima_aula ?? '').localeCompare(a.ultima_aula ?? ''))
     .slice(0, 5))
   // o que revisar: a unidade mostrada (e provas ainda sem unidade); as outras unidades ficam recolhidas
-  const revisarDaUnidade = $derived((dados?.revisar ?? []).filter((g) => g.unidade === dados?.unidade || g.unidade === null))
+  // A prova antiga vem em grupos por (prova, unidade do tópico): as questões desta unidade e as ainda sem tópico da mesma
+  // prova aparecem juntas numa linha só, em vez de duas linhas iguais
+  const revisarDaUnidade = $derived.by(() => {
+    const grupos: Hoje['revisar'] = []
+    for (const g of dados?.revisar ?? []) {
+      if (g.unidade !== dados?.unidade && g.unidade !== null) continue
+      const mesma = grupos.find((x) => x.lista_id === g.lista_id)
+      if (!mesma) { grupos.push({ ...g, questoes: [...g.questoes] }); continue }
+      mesma.questoes = [...mesma.questoes, ...g.questoes].sort((a, b) => Number(a.rotulo) - Number(b.rotulo) || a.rotulo.localeCompare(b.rotulo))
+      if (mesma.unidade === null) mesma.unidade = g.unidade
+    }
+    return grupos
+  })
   const revisarOutras = $derived((dados?.revisar ?? []).filter((g) => g.unidade !== null && g.unidade !== dados?.unidade))
   let verOutras = $state(false)
   const totalOutras = $derived(revisarOutras.reduce((t, g) => t + g.questoes.length, 0))
@@ -264,8 +276,12 @@
             {#if revisarDaUnidade.length === 0}<p class="suave">Nada para revisar nesta unidade.</p>{/if}
             {#each [...revisarDaUnidade, ...(verOutras ? revisarOutras : [])] as g (`${g.lista_id}-${g.unidade ?? 'sem'}`)}
               <div class="linha-revisar">
-                <span class="nome"><span class="codigo-lista">{codigoQuebravel(g.lista_codigo)}</span>{g.lista_titulo !== g.lista_codigo ? ` ${g.lista_titulo}` : ''}</span>
-                {#if g.eh_prova}<span class="suave unidade">prova</span>{/if}
+                {#if g.eh_prova || g.lista_titulo === g.lista_codigo}
+                  <!-- prova antiga: o código (EE1 26.1, Final 25.2) já é o nome -->
+                  <span class="nome">{codigoQuebravel(g.lista_codigo)}</span>
+                {:else}
+                  <span class="nome"><span class="codigo-lista">{codigoQuebravel(g.lista_codigo)}</span> {g.lista_titulo}</span>
+                {/if}
                 {#if g.unidade !== null && g.unidade !== dados.unidade}<span class="suave unidade">{nomeUnidade(g.unidade)}</span>{/if}
                 <span class="numeros">
                   {#each g.questoes as q (q.id)}

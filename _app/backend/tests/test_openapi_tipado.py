@@ -35,6 +35,8 @@ ROTAS_DO_FRONTEND = [
     ("get", "/api/materias/{materia_uid}/provas/classificacao/estimativa"),
     ("post", "/api/materias/{materia_uid}/provas/classificacao"),
     ("get", "/api/materias/{materia_uid}/provas/classificacao"),
+    ("get", "/api/materias/{materia_uid}/provas/simulados"),
+    ("post", "/api/materias/{materia_uid}/provas/simulados"),
 ]
 _SEM_TIPO = ({}, {"type": "object"}, {"additionalProperties": True, "type": "object"}, {"title": "Response"})
 

@@ -194,7 +194,6 @@ test('para revisar com provas antigas: suporta mesma prova em várias unidades e
   // unidade 3 e unidade null (sem tópico) aparecem logo no bloco visível
   expect(revisar).toHaveTextContent('Final 26.1')
   expect(revisar).toHaveTextContent('EE1 23.1')
-  expect(revisar).toHaveTextContent('prova')
   expect(revisar.textContent).not.toMatch(/EE1 23\.1\s*EE1 23\.1/)   // código igual ao título aparece uma vez só
   await userEvent.click(within(revisar).getByRole('button', { name: 'EE1 23.1 #4, errei' }))
   expect(location.hash).toBe('#/m/ab/u/3/listas/802?aba=provas')
@@ -204,3 +203,17 @@ test('para revisar com provas antigas: suporta mesma prova em várias unidades e
   expect(location.hash).toBe('#/m/ab/u/1/listas/800?aba=provas')
 })
 
+
+test('para revisar junta numa linha a mesma prova com questões desta unidade e sem tópico', async () => {
+  resposta = dados({
+    revisar: [
+      { lista_id: 50, lista_codigo: 'Final 26.1', lista_titulo: 'Final 26.1', unidade: 3, eh_prova: true, questoes: [{ id: 803, rotulo: '4', estado: 'err', enunciado: '' }] },
+      { lista_id: 50, lista_codigo: 'Final 26.1', lista_titulo: 'Final 26.1', unidade: null, eh_prova: true, questoes: [{ id: 801, rotulo: '2', estado: 'dub', enunciado: '' }] },
+    ],
+  })
+  render(Hoje, { painel: p3 })
+  const revisar = await screen.findByRole('region', { name: 'Para revisar' })
+  expect(within(revisar).getAllByText('Final 26.1')).toHaveLength(1)
+  const numeros = within(revisar).getAllByRole('button', { name: /^Final 26\.1 #/ }).map((b) => b.textContent)
+  expect(numeros).toEqual(['2', '4'])
+})

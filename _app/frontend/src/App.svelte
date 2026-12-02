@@ -179,7 +179,7 @@
     <main id="conteudo" tabindex="-1" class:ajustada={rota.tela === 'materia' && (rota.area === 'documentos' || rota.area === 'listas')}>
       {#if painel}
         <BuscaMateria uid={painel.materia.uid} unidade={painel.unidade} {painel} aberta={busca.aberta} onfechar={() => (busca.aberta = false)} />
-        <Topo {painel} area={rota.tela === 'materia' ? rota.area : 'painel'} comUnidades={rota.tela === 'materia'} onmenu={() => (menuAberto = !menuAberto)}>
+        <Topo {painel} area={rota.tela === 'materia' ? rota.area : 'painel'} aba={rota.tela === 'materia' ? rota.aba ?? null : null} comUnidades={rota.tela === 'materia'} onmenu={() => (menuAberto = !menuAberto)}>
           {#snippet acoes()}
             <button class="acao-texto" onclick={() => void desfazer()} onmouseenter={nomearDesfazer} onfocus={nomearDesfazer}
               title={tituloDesfazer}>↶ Desfazer</button>

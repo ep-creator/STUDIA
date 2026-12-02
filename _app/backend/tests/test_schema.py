@@ -6,7 +6,7 @@ from estudos.db.conexao import aplicar_migracoes, conectar
 
 TABELAS = {
     "materia", "unidade", "evento", "horario_aula", "topico", "fonte", "livro", "secao_livro", "topico_secao",
-    "lista", "lista_secao", "lista_topico", "questao", "questao_topico", "marcacao", "sessao_estudo", "sessao_questao", "formula",
+    "lista", "lista_secao", "lista_topico", "questao", "questao_topico", "simulado", "marcacao", "sessao_estudo", "sessao_questao", "formula",
     "documento", "nota_avaliacao", "criterio_correcao", "historico_grupo", "historico_mudanca", "schema_versao",
 }
 

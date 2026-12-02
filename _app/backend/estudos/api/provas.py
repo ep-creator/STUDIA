@@ -12,7 +12,7 @@ from estudos.agente.modelo import ErroModelo, GeminiLeitor, LeitorIA
 from estudos.agente.segredos import ler_chave
 from estudos.api.deps import Contexto, contexto_dep
 from estudos.api.respostas import (
-    ClassificacaoProvasEstado, EstimativaProvasSaida, ProvasSaida, QuestaoProvaSaida,
+    ClassificacaoProvasEstado, EstimativaProvasSaida, ProvasSaida, QuestaoProvaSaida, SimuladoSaida,
 )
 from estudos.db.conexao import conectar
 from estudos.erros import Conflito
@@ -30,6 +30,16 @@ _execucoes: dict[str, dict] = {}
 class TopicosQuestaoEntrada(BaseModel):
     topico_ids: list[int]
     fora_ementa: bool = False
+
+
+class SimuladoEntrada(BaseModel):
+    titulo: str
+    duracao_s: int
+    questao_ids: list[int]
+    acertos: int = 0
+    erros: int = 0
+    duvidas: int = 0
+    nota: float | None = None
 
 
 class ClassificarProvasEntrada(BaseModel):
@@ -167,3 +177,15 @@ def iniciar_classificacao(corpo: ClassificarProvasEntrada, request: Request,
 def estado_classificacao(ctx: Contexto = Depends(contexto_dep)) -> ClassificacaoProvasEstado:
     with _trava:
         return _execucoes.get(ctx.materia.uid) or _estado("nenhuma")
+
+
+@router.get("/simulados")
+def listar_simulados(ctx: Contexto = Depends(contexto_dep)) -> list[SimuladoSaida]:
+    return provas.listar_simulados(ctx.con)
+
+
+@router.post("/simulados")
+def registrar_simulado(corpo: SimuladoEntrada, ctx: Contexto = Depends(contexto_dep)) -> SimuladoSaida:
+    with ctx.acao(f"Simulado {corpo.titulo.strip()}") as op:
+        return provas.registrar_simulado(op, corpo.titulo, corpo.duracao_s, corpo.questao_ids, corpo.acertos,
+                                         corpo.erros, corpo.duvidas, corpo.nota)

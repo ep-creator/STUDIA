@@ -523,6 +523,19 @@ class ProvasSaida(TypedDict):
     total_questoes: int
 
 
+class SimuladoSaida(TypedDict):
+    id: int
+    titulo: str
+    feito_em: str
+    duracao_s: int
+    questoes: int
+    acertos: int
+    erros: int
+    duvidas: int
+    nota: float | None
+    questao_ids: list[int]
+
+
 class EstimativaProvasSaida(TypedDict):
     questoes: int
     lotes: int
