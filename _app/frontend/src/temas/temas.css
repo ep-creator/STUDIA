@@ -1,4 +1,4 @@
-/* Duas paletas do Editorial (claro e escuro). Todo componente usa só estas variáveis. */
+/* Duas paletas do Editorial (claro e escuro) e os temas secretos. Todo componente usa só estas variáveis. */
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/fraunces';
 
@@ -41,6 +41,111 @@
   --err: #f28b82;
   --dub: #f2c25b;
   --dub-texto: #f2c25b;
+}
+
+/* Temas secretos (G cinco vezes): cada um tirado de um degradê, com o fundo em degradê e um grão leve por cima.
+   O degradê usa só a faixa do original em que o texto passa de 4,5:1; a cor viva entra como brilho num canto. */
+:root[data-tema='indigo-escuro'] {
+  --fundo: #1f2346;
+  --lateral: #191c3b;
+  --cartao: #2b2d57;
+  --borda: rgb(245 231 221 / 28%);
+  --texto: #f5e7dd;
+  --suave: #cfc6e0;
+  --destaque: #f2ad8e;
+  --destaque-texto: #f8c3a6;
+  --texto-sobre-destaque: #1f2346;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(120% 70% at 100% 105%, rgb(220 162 158 / 14%), transparent 60%),
+    linear-gradient(170deg, #1c2042 0%, #242850 45%, #2c2a55 100%);
+}
+
+:root[data-tema='harbor-escuro'] {
+  --fundo: #111c33;
+  --lateral: #0c1528;
+  --cartao: #1d2c45;
+  --borda: rgb(243 230 224 / 26%);
+  --texto: #f3e6e0;
+  --suave: #bcc5d4;
+  --destaque: #e8ad9c;
+  --destaque-texto: #f0bfb0;
+  --texto-sobre-destaque: #111c33;
+  --ok: #a8e3b0;
+  --err: #ffb0aa;
+  --dub: #f6d27e;
+  --dub-texto: #f6d27e;
+  --degrade: radial-gradient(110% 70% at 85% 110%, rgb(217 171 158 / 14%), transparent 60%),
+    linear-gradient(175deg, #0e182c 0%, #162540 50%, #1f2c44 100%);
+}
+
+:root[data-tema='low-tide-claro'] {
+  --fundo: #dfe8dd;
+  --lateral: #d0ddd0;
+  --cartao: #eaf0e7;
+  --borda: #10232e;
+  --texto: #0f222c;
+  --suave: #304a51;
+  --destaque: #256a72;
+  --destaque-texto: #18525a;
+  --texto-sobre-destaque: #fff;
+  --ok: #1d5a22;
+  --err: #9a1818;
+  --dub: #8a6000;
+  --dub-texto: #5e4000;
+  --degrade: radial-gradient(130% 60% at 100% 110%, rgb(61 118 125 / 10%), transparent 60%),
+    linear-gradient(180deg, #e4ece1 0%, #d9e6dd 55%, #cfe0d9 100%);
+}
+
+:root[data-tema='plum-escuro'] {
+  --fundo: #241017;
+  --lateral: #1c0b11;
+  --cartao: #34171e;
+  --borda: rgb(242 231 234 / 26%);
+  --texto: #f2e7ea;
+  --suave: #ccb4b9;
+  --destaque: #ee8f63;
+  --destaque-texto: #f19a70;
+  --texto-sobre-destaque: #241017;
+  --ok: #9edba7;
+  --err: #ff9db0;
+  --dub: #f4c96a;
+  --dub-texto: #f4c96a;
+  --degrade: radial-gradient(100% 60% at 100% 0%, rgb(140 187 195 / 13%), transparent 60%),
+    radial-gradient(110% 70% at 60% 115%, rgb(143 48 42 / 40%), transparent 65%),
+    linear-gradient(170deg, #1f0b11 0%, #2a1118 55%, #36141a 100%);
+}
+
+:root[data-tema='shrine-escuro'] {
+  --fundo: #11131f;
+  --lateral: #0c0e18;
+  --cartao: #1e1626;
+  --borda: rgb(241 229 225 / 26%);
+  --texto: #f1e5e1;
+  --suave: #c0aeae;
+  --destaque: #e8877c;
+  --destaque-texto: #ee958a;
+  --texto-sobre-destaque: #11131f;
+  --ok: #9edba7;
+  --err: #ff9db0;
+  --dub: #f4c96a;
+  --dub-texto: #f4c96a;
+  --degrade: radial-gradient(140% 55% at 50% 115%, rgb(154 42 40 / 45%), transparent 70%),
+    linear-gradient(180deg, #0e101b 0%, #150f1c 45%, #26111e 100%);
+}
+
+/* grão: ruído cinza a 7% por cima do degradê, preso à janela como ele. Fica na raiz (que pinta a tela inteira,
+   mesmo abaixo de uma página curta) e o body fica transparente para não cobrir */
+:root:is([data-tema^='indigo-'], [data-tema^='harbor-'], [data-tema^='low-tide-'], [data-tema^='plum-'], [data-tema^='shrine-']) body {
+  background: transparent;
+}
+:root:is([data-tema^='indigo-'], [data-tema^='harbor-'], [data-tema^='low-tide-'], [data-tema^='plum-'], [data-tema^='shrine-']) {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+    var(--degrade);
+  background-attachment: fixed;
 }
 
 * { box-sizing: border-box; }
