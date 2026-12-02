@@ -9,7 +9,7 @@
     ClassificacaoProvasEstado, Documento, EstimativaProvasSaida, Painel, ProvaSaida,
     ProvasSaida, QuestaoProvaSaida,
   } from '../api/tipos'
-  import { citaSecao, codigoQuebravel, ordinal, provaPerto, textoTopoProva } from '../apresentacao'
+  import { citaSecao, codigoQuebravel, ordinal } from '../apresentacao'
   import DetalheQuestao from './DetalheQuestao.svelte'
   import Seletor from './Seletor.svelte'
   import { digitando } from '../estado/ajuda.svelte'
@@ -56,9 +56,8 @@
   let escopo = $state<Escopo>('unidade')
   let topico = $state<number | null>(null)
   let situacao = $state<Situacao>('todas')
-  let soRecentes = $state(false)
-  let recentesDecidido = false
-  let recentesAutomatico = $state(false)
+  // filtro por tipo de prova (EE1, EE2, EE3, 2Ch, Final); o tópico vem dos "mais cobrados"
+  let tipo = $state<string | null>(null)
   let selecionada = $state<number | null>(null)
   let menu = $state<HTMLElement>()
   let editandoTopicos = $state(false)
@@ -148,11 +147,6 @@
       if (unidadeAnterior !== undefined && unidadeAnterior !== u) {
         topico = null
         if (escopo !== 'unidade') escopo = 'unidade'
-        if (recentesAutomatico || !soRecentes) {
-          const perto = provaPerto(provaDaUnidade, new Date()) && desdeAno !== null
-          soRecentes = perto
-          recentesAutomatico = perto
-        }
         selecionada = null
       }
       unidadeAnterior = u
@@ -212,16 +206,21 @@
   const trabalhada = (id: number) => !!marcaQ(id) || resolvidas.has(id)
   const paraRevisar = (id: number) => marcaQ(id) === 'err' || marcaQ(id) === 'dub'
 
-  // semestre de cada questão (para o recorte das provas recentes) e o ano a partir do qual uma prova é "recente"
-  const semestreDe = $derived(new Map((dados?.provas ?? []).flatMap((p) => p.questoes.map((q) => [q.id, p.semestre] as const))))
-  const desdeAno = $derived.by(() => {
-    const anos = (dados?.provas ?? []).map((p) => Number(p.semestre?.slice(0, 4))).filter((a) => a > 0)
-    return anos.length ? Math.max(...anos) - 1 : null
-  })
-  const ehRecente = (id: number) => desdeAno !== null && Number(semestreDe.get(id)?.slice(0, 4)) >= desdeAno
+  // tipo de cada questão (pelo código da prova): EE1, EE2, EE3, 2Ch, Final
+  function tipoDaProva(p: ProvaSaida): string {
+    const c = semSemestre(p).toLowerCase()
+    const ee = c.match(/^ee(\d)/)
+    if (ee) return `EE${ee[1]}`
+    if (c.startsWith('2ch')) return '2Ch'
+    if (c.startsWith('final')) return 'Final'
+    return 'Outras'
+  }
+  const tipoDe = $derived(new Map((dados?.provas ?? []).flatMap((p) => p.questoes.map((q) => [q.id, tipoDaProva(p)] as const))))
+  const TIPOS = ['EE1', 'EE2', 'EE3', '2Ch', 'Final', 'Outras']
+  const tiposPresentes = $derived(TIPOS.filter((tp) => (dados?.provas ?? []).some((p) => tipoDaProva(p) === tp)))
 
   function noEscopo(q: QuestaoProvaSaida): boolean {
-    if (soRecentes && (escopo === 'unidade' || escopo === 'todas') && !ehRecente(q.id)) return false
+    if (tipo !== null && tipoDe.get(q.id) !== tipo) return false
     if (escopo === 'todas') return !q.fora_ementa && q.topicos.length > 0 && (topico === null || q.topicos.some((t) => t.id === topico))
     if (escopo === 'sem') return !q.fora_ementa && q.topicos.length === 0
     if (escopo === 'fora') return q.fora_ementa
@@ -316,12 +315,6 @@
   const aFazer = (id: number) => (situacao === 'revisar' ? paraRevisar(id) : !trabalhada(id))
   const proximaDoEscopo = $derived(escopoOrdenado.find((q) => aFazer(q.id))?.id ?? null)
 
-  // ritmo para a reta final: das provas dos dois últimos anos, quantas há e quantas faltam neste recorte
-  const recentes = $derived.by(() => {
-    if (desdeAno === null) return null
-    const ids = escopoOrdenado.filter((q) => ehRecente(q.id)).map((q) => q.id)
-    return { desde: desdeAno, ate: desdeAno + 1, total: ids.length, faltam: ids.filter((id) => !trabalhada(id)).length }
-  })
 
   // a prova da unidade já passou? então o título não diz "para a prova"
   const hojeISO = new Date().toLocaleDateString('sv-SE')
@@ -332,12 +325,6 @@
     return e ? { data: e.data, hora_inicio: e.hora_inicio } : u.data_prova ? { data: u.data_prova, hora_inicio: null } : null
   })
   const provaJaFoi = $derived(!!provaDaUnidade && provaDaUnidade.data < hojeISO)
-  // com a prova a uma semana ou menos, começa só nas provas recentes (uma vez; depois a escolha é da pessoa)
-  $effect(() => {
-    if (!dados || recentesDecidido) return
-    recentesDecidido = true
-    if (provaPerto(provaDaUnidade, new Date()) && desdeAno !== null) untrack(() => { soRecentes = true; recentesAutomatico = true })
-  })
 
   const contagemFora = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => q.fora_ementa).length, 0))
   const contagemSem = $derived((dados?.provas ?? []).reduce((n, p) => n + p.questoes.filter((q) => !q.fora_ementa && q.topicos.length === 0).length, 0))
@@ -347,7 +334,7 @@
   const porTopico = $derived.by(() => {
     const m = new Map<number, { provas: Set<number>; revisar: number }>()
     for (const p of dados?.provas ?? []) for (const q of p.questoes) for (const t of q.topicos) {
-      if (soRecentes && !ehRecente(q.id)) continue
+      if (tipo !== null && tipoDaProva(p) !== tipo) continue
       const c = m.get(t.id) ?? { provas: new Set<number>(), revisar: 0 }
       c.provas.add(p.id)
       if (paraRevisar(q.id)) c.revisar++
@@ -355,25 +342,14 @@
     }
     return m
   })
-  const detalheTopico = (id: number, unidadeTopico?: number) => {
-    const c = porTopico.get(id)
-    const n = c?.provas.size ?? 0
-    const base = `em ${n} ${n === 1 ? 'prova' : 'provas'}${c?.revisar ? ` · ${c.revisar} para revisar` : ''}`
-    return unidadeTopico ? `${unidadeTopico}ª · ${base}` : base
-  }
-  const opcoesTopico = $derived(
-    escopo === 'todas'
-      ? (dados?.topicos ?? []).map((t) => ({ valor: String(t.id), rotulo: curto(legivel(t.titulo)), detalhe: detalheTopico(t.id, t.unidade) }))
-      : topicosDaUnidade.map((t) => ({ valor: String(t.id), rotulo: curto(legivel(t.titulo)), detalhe: detalheTopico(t.id) })),
-  )
   // os que mais caem na unidade: em quantas das provas (do recorte) o tópico apareceu
   const maisCobrados = $derived.by(() => {
-    if (escopo !== 'unidade' || topico !== null) return []
+    if (escopo !== 'unidade') return []
     const idsUnidade = new Set(topicosDaUnidade.map((t) => t.id))
     const provasCom = new Map<number, Set<number>>()
     const provasDaUnidade = new Set<number>()
     for (const p of dados?.provas ?? []) for (const q of p.questoes) {
-      if (soRecentes && !ehRecente(q.id)) continue
+      if (tipo !== null && tipoDaProva(p) !== tipo) continue
       for (const t of q.topicos) if (idsUnidade.has(t.id)) {
         provasDaUnidade.add(p.id)
         if (!provasCom.has(t.id)) provasCom.set(t.id, new Set())
@@ -384,7 +360,6 @@
       .map((t) => ({ id: t.id, titulo: legivel(t.titulo), provas: provasCom.get(t.id)?.size ?? 0, de: provasDaUnidade.size, revisar: porTopico.get(t.id)?.revisar ?? 0 }))
       .filter((t) => t.provas > 0)
       .sort((a, b) => b.provas - a.provas)
-      .slice(0, 3)
   })
   const rotuloEscopo = $derived.by(() => {
     if (escopo === 'sem') return 'Sem tópico'
@@ -460,7 +435,6 @@
   }
 
   function refazerRevisar() {
-    situacao = 'revisar'
     const primeira = escopoOrdenado.find((q) => paraRevisar(q.id))
     if (primeira) selecionada = primeira.id
   }
@@ -494,12 +468,6 @@
       const prox = achada ? proximaAFazer() : proximaDoEscopo
       if (prox !== undefined && prox !== null) selecionada = prox
       else avisar(situacao === 'revisar' ? 'Nenhuma ✗ ou ? para refazer aqui.' : 'Nada a fazer aqui: todas feitas.')
-    } else if (k === 'f') {
-      e.preventDefault()
-      situacao = situacao === 'naoFeitas' ? 'todas' : 'naoFeitas'
-    } else if (k === 'r') {
-      e.preventDefault()
-      situacao = situacao === 'revisar' ? 'todas' : 'revisar'
     } else if (e.key === 'Escape' && achada) {
       selecionada = null
     }
@@ -539,10 +507,6 @@
   const resumoAtivo = $derived(secaoAtiva ? painel.documentos.find((d) => d.tipo === 'resumo' && d.secao_id === secaoAtiva.secao_id) ?? null : null)
   const formulasAtivas = $derived(secaoAtiva ? painel.formulas.filter((f) => f.secao_id === secaoAtiva.secao_id || citaSecao(f.titulo, secaoAtiva.codigo)) : [])
   const NOME_MARCA: Record<string, string> = { ok: 'acerto', err: 'erro', dub: 'dúvida' }
-  const SITUACOES: { valor: Situacao; rotulo: string; tecla: string }[] = [
-    { valor: 'naoFeitas', rotulo: 'Só não feitas', tecla: 'F' },
-    { valor: 'revisar', rotulo: 'Só ✗ e ?', tecla: 'R' },
-  ]
 </script>
 
 <svelte:window onkeydown={tecla} />
@@ -557,13 +521,13 @@
 {:else}
   <div class="provas" class:com-aberta={!!achada}>
     <div class="barra">
-      <div class="grupo" role="group" aria-label="Questões de">
-        {#if unidade !== null}
-          <button class="opcao" class:ativa={escopo === 'unidade'} aria-pressed={escopo === 'unidade'}
-            onclick={() => { if (escopo !== 'unidade') topico = null; escopo = 'unidade'; escopoAutomatico = false }}>{ordinal(unidade)} unidade</button>
-        {/if}
-        <button class="opcao" class:ativa={escopo === 'todas'} aria-pressed={escopo === 'todas'}
-          onclick={() => { if (escopo !== 'todas') topico = null; escopo = 'todas'; escopoAutomatico = false }}>Todas as unidades</button>
+      <div class="grupo" role="group" aria-label="Provas">
+        <button class="opcao" class:ativa={tipo === null && escopo === 'unidade'} aria-pressed={tipo === null && escopo === 'unidade'}
+          onclick={() => { tipo = null; escopo = 'unidade'; escopoAutomatico = false }}>Todas</button>
+        {#each tiposPresentes as tp (tp)}
+          <button class="opcao" class:ativa={tipo === tp} aria-pressed={tipo === tp}
+            onclick={() => { tipo = tipo === tp ? null : tp; if (escopo !== 'unidade') escopo = 'unidade'; escopoAutomatico = false }}>{tp}</button>
+        {/each}
         {#if escopo === 'sem' || escopo === 'fora'}
           <span class="opcao ativa extra">
             {escopo === 'sem' ? 'Sem tópico' : 'Fora da ementa'}
@@ -572,32 +536,15 @@
             </button>
           </span>
         {/if}
-      </div>
-      {#if escopo === 'unidade' || escopo === 'todas'}
-        <div class="filtro">
-          <Seletor
-            rotulo="Tópico"
-            variante="compacto"
-            valor={topico === null ? '' : String(topico)}
-            opcoes={[{ valor: '', rotulo: 'Todos os tópicos' }, ...opcoesTopico]}
-            onmudar={(v) => (topico = v ? Number(v) : null)}
-          />
-          {#if topico !== null}
-            <button class="fechar" aria-label="Todos os tópicos" title="Todos os tópicos" onclick={() => (topico = null)}>
+        {#if topico !== null}
+          {@const tt = topicosDaUnidade.find((x) => x.id === topico)}
+          <span class="opcao ativa extra tópico-ativo" title={tt ? legivel(tt.titulo) : undefined}>
+            {tt ? curto(legivel(tt.titulo)) : 'Tópico'}
+            <button class="fechar" aria-label="Todos os tópicos" onclick={() => (topico = null)}>
               <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" /></svg>
             </button>
-          {/if}
-        </div>
-      {/if}
-      <div class="grupo situacao" role="group" aria-label="Situação">
-        {#if desdeAno !== null && (escopo === 'unidade' || escopo === 'todas')}
-          <button class="opcao" class:ativa={soRecentes} aria-pressed={soRecentes} title="Só as provas dos dois últimos anos"
-            onclick={() => { soRecentes = !soRecentes; recentesAutomatico = false }}>Só {desdeAno}–{String(desdeAno + 1).slice(2)}</button>
+          </span>
         {/if}
-        {#each SITUACOES as s (s.valor)}
-          <button class="opcao" class:ativa={situacao === s.valor} aria-pressed={situacao === s.valor}
-            title={`Tecla ${s.tecla}`} onclick={() => (situacao = situacao === s.valor ? 'todas' : s.valor)}>{s.rotulo}<kbd class="tecla" aria-hidden="true">{s.tecla}</kbd></button>
-        {/each}
       </div>
       {#if dados.pendentes_classificacao > 0 || classificando || estadoIA?.estado === 'erro' || aviso}
         <div class="ia" role="status">
@@ -639,16 +586,9 @@
         {#if visiveis.length === 0}
           <p class="suave">
             {#if contas.total === 0}Nenhuma questão de prova antiga em {rotuloEscopo.toLowerCase()}.
-            {:else if situacao === 'naoFeitas'}Todas as questões daqui já foram feitas.
-            {:else}Nada para revisar aqui.{/if}
+            {:else}Nenhuma questão aqui.{/if}
           </p>
         {:else}
-          <p class="legenda" aria-hidden="true">
-            <span><span class="questao ok">n</span> acertei</span>
-            <span><span class="questao err">n</span> errei</span>
-            <span><span class="questao dub">n</span> dúvida</span>
-            <span><span class="questao resolvida">n</span> resolução sua</span>
-          </p>
           <div class="indice-grade">
           {#each porSemestre as g (g.semestre ?? '')}
             <section class="semestre" aria-label={g.semestre ? `Provas de ${g.semestre}` : 'Provas sem semestre'}>
@@ -715,7 +655,7 @@
       <div class="coluna menu" bind:this={menu}>
         {#if achada}
           {@const q = achada.questao}
-          <button class="acao-texto voltar-grade" onclick={voltarAoIndice}>← Todas as questões</button>
+          <button class="acao-texto voltar-grade" onclick={voltarAoIndice}>← Voltar ao início</button>
           {#snippet topicosDaQuestao()}
             <div class="topicos-questao" role="region" aria-label="Tópicos da questão">
               {#if !editandoTopicos}
@@ -789,31 +729,21 @@
           <!-- o começo: o que este recorte tem e por onde seguir -->
           <section class="inicio" aria-label="Por onde começar">
             <h2>{rotuloEscopo}</h2>
-            {#if escopo === 'unidade' && topico === null && provaDaUnidade && !provaJaFoi}
-              <p class="quando">{textoTopoProva(provaDaUnidade, new Date())}</p>
-            {/if}
             {#if contas.total}
-              <p class="contas">
-                <span><strong>{contas.total}</strong> {contas.total === 1 ? 'questão' : 'questões'}</span>
-                <span title="Marcadas (✓, ✗ ou ?) ou com resolução sua"><strong>{contas.feitas}</strong> {contas.feitas === 1 ? 'feita' : 'feitas'}</span>
-                <span><strong>{contas.revisar}</strong> para revisar</span>
+              <p class="contas suave numeros-tab">
+                {contas.total} {contas.total === 1 ? 'questão' : 'questões'}{tipo ? ` de ${tipo}` : ''} · {contas.feitas} {contas.feitas === 1 ? 'feita' : 'feitas'}{contas.revisar ? ` · ${contas.revisar} para revisar` : ''}
               </p>
               {#if escopo === 'fora'}
                 <p class="suave">Assuntos que não estão no programa atual: não devem cair na prova.</p>
-              {:else if recentes && soRecentes}
-                <p class="ritmo"><span class="suave">Só as provas de {recentes.desde}–{String(recentes.ate).slice(2)}{recentesAutomatico ? ', porque a prova está perto' : ''}.</span>
-                  <button class="acao-texto" onclick={() => { soRecentes = false; recentesAutomatico = false }}>Ver de todos os anos</button></p>
-              {:else if recentes && recentes.total > 0 && recentes.total < contas.total}
-                <p class="ritmo"><span class="suave">Provas de {recentes.desde}–{String(recentes.ate).slice(2)}: {recentes.faltam === 0 ? `todas as ${recentes.total} feitas` : `faltam ${recentes.faltam} de ${recentes.total}`}.</span>
-                  <button class="acao-texto" onclick={() => (soRecentes = true)}>Só essas</button></p>
               {/if}
               {#if maisCobrados.length}
                 <div class="cobrados">
-                  <h3 class="rotulo" title="Em quantas das provas antigas o tópico apareceu">Mais cobrados</h3>
+                  <h3 class="rotulo" title="Em quantas das provas o tópico apareceu">Mais cobrados</h3>
                   {#each maisCobrados as t (t.id)}
-                    <button class="cobrado" title={t.titulo} onclick={() => (topico = t.id)}>
+                    <button class="cobrado" class:ativo={topico === t.id} aria-pressed={topico === t.id} title={t.titulo}
+                      onclick={() => (topico = topico === t.id ? null : t.id)}>
                       <span class="nome">{t.titulo}</span>
-                      <span class="suave numeros-tab">em {t.provas} de {t.de} provas{t.revisar ? ` · ${t.revisar} para revisar` : ''}</span>
+                      <span class="suave numeros-tab">{t.provas} de {t.de} provas{t.revisar ? ` · ${t.revisar} ✗?` : ''}</span>
                     </button>
                   {/each}
                 </div>
@@ -823,20 +753,15 @@
                   <button class="acao-texto" onclick={() => (selecionada = proximaDoEscopo)}>Ver mesmo assim</button>
                 {:else if proximaDoEscopo !== null}
                   <button class="acao-forte" onclick={() => (selecionada = proximaDoEscopo)}>
-                    {situacao === 'revisar' ? 'Refazer a próxima ✗ ou ?' : `${contas.feitas ? 'Continuar' : 'Começar'} pela mais recente`}
+                    {contas.feitas ? 'Continuar' : 'Começar'} pela mais recente
                   </button>
-                {:else if contas.revisar && situacao !== 'revisar'}
-                  <p class="suave">Todas feitas: falta refazer as que você errou ou ficou em dúvida.</p>
-                {:else}
-                  <p class="pronto">{situacao === 'revisar' ? 'Nenhuma ✗ ou ? aqui.' : 'Todas feitas e revisadas.'}</p>
-                  {#if escopo === 'unidade' && soRecentes}<button class="acao-texto" onclick={() => { soRecentes = false; recentesAutomatico = false }}>Ver de todos os anos</button>
-                  {:else if escopo === 'unidade'}<button class="acao-texto" onclick={() => (escopo = 'todas')}>Ver as das outras unidades</button>{/if}
+                {:else if !contas.revisar}
+                  <p class="pronto">Todas feitas.</p>
                 {/if}
-                {#if contas.revisar && situacao !== 'revisar'}
+                {#if contas.revisar}
                   <button class={proximaDoEscopo === null ? 'acao-forte' : 'acao-texto'} onclick={refazerRevisar}>Refazer as ✗ e ?</button>
                 {/if}
               </div>
-              <p class="atalhos suave"><kbd>N</kbd> próxima a fazer · <kbd>F</kbd> <kbd>R</kbd> filtros</p>
             {:else if escopo === 'unidade' && dados.pendentes_classificacao > 0}
               <p class="suave">As questões ainda não têm tópico. Classifique com IA para ver as desta unidade, ou veja todas em <button class="acao-texto" onclick={() => (escopo = 'sem')}>sem tópico</button>.</p>
             {:else}
@@ -855,8 +780,6 @@
   /* filtro de estudo numa linha: unidade/todas · tópico · situação, e a IA à direita */
   .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.6rem; margin-bottom: 1.1rem; font-size: 0.92rem; }
   .grupo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; }
-  /* a situação é outra pergunta (quais questões mostrar): um fio a separa do recorte */
-  .situacao { padding-left: 1.6rem; border-left: 1px solid var(--fio); }
   /* opções em texto, como as abas: a escolhida em tinta com um traço embaixo (cinza: o laranja já é da aba de cima) */
   .opcao { background: none; border: 0; padding: 0 0 2px; font: inherit; color: var(--suave); cursor: pointer; border-bottom: 1.5px solid transparent; transition: color var(--transicao), border-color var(--transicao); }
   @media (hover: hover) { .opcao:hover { color: var(--texto); } }
@@ -865,8 +788,6 @@
   .fechar { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border: 0; border-radius: 999px; background: none; color: var(--suave); cursor: pointer; }
   .fechar:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 9%, transparent); }
   .fechar svg, .tirar svg { width: 0.7rem; height: 0.7rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-  .filtro { width: min(17.5rem, 100%); display: flex; align-items: center; gap: 0.3rem; }
-  .filtro > :global(.seletor) { flex: 1; min-width: 0; }
   .ia { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-left: auto; }
   .acao-ia { display: inline-flex; align-items: baseline; gap: 0.6rem; white-space: nowrap; }
   .numeros-tab, .custo { font-variant-numeric: tabular-nums; }
@@ -898,22 +819,15 @@
   /* do recorte, mas escondida pela situação ("Só não feitas", "Só ✗ e ?"): a marca continua lá, mais fraca */
   .questao.recolhida { opacity: 0.45; }
   .rodape-lista { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.1rem; margin: 1.5rem 0 0; font-size: 0.85rem; }
-  /* a legenda das marcas: os próprios números, pequenos, com o que cada traço quer dizer */
-  .legenda { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0 0 1rem; font-size: 0.78rem; color: var(--suave); }
-  .legenda .questao { display: inline-block; min-width: 0; font-size: 0.82rem; cursor: default; margin-right: 0.15rem; }
   .posicao { margin-right: 0.8rem; color: var(--texto); font-variant-numeric: tabular-nums; }
   .rodape-lista:empty { display: none; }
   /* o começo: o recorte em título, três números e a próxima */
   .inicio { display: grid; gap: 0.9rem; justify-items: start; max-width: 32rem; }
-  .quando { margin: -0.7rem 0 0; font-size: 0.9rem; color: var(--suave); }
   .pronto { margin: 0; font-family: var(--fonte-titulo); font-size: 1.1rem; }
   .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
-  .contas { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; color: var(--suave); }
-  .contas strong { font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.35rem; color: var(--texto); font-variant-numeric: tabular-nums; margin-right: 0.2rem; }
+  .contas { margin: -0.4rem 0 0; font-size: 0.92rem; }
   .acoes-inicio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.3rem; }
   .acoes-inicio p { margin: 0; }
-  .atalhos { margin: 0.2rem 0 0; font-size: 0.82rem; white-space: nowrap; }
-  .ritmo { margin: -0.4rem 0 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   /* os tópicos que mais caem: uma linha cada, o nome cortado e os números à direita */
   .cobrados { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 0.9rem; width: min(32rem, 100%); font-size: 0.92rem; }
   .cobrados h3 { grid-column: 1 / -1; margin: 0 0 0.1rem; font-weight: 400; }
@@ -922,12 +836,10 @@
     .cobrados { grid-template-columns: minmax(0, 1fr); }
     .cobrado { grid-template-columns: minmax(0, 1fr); gap: 0; }
   }
+  .cobrado.ativo .nome { text-decoration-color: var(--destaque); font-weight: 500; }
   .cobrado .nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color var(--transicao); }
   @media (hover: hover) { .cobrado:hover .nome { text-decoration-color: var(--destaque); } }
-  .tecla { margin-left: 0.4rem; font-size: 0.7rem; padding: 0 0.25rem; color: var(--suave); }
-  @media (hover: none), (pointer: coarse) { .tecla { display: none; } }
 
-  kbd { font: inherit; font-size: 0.78rem; padding: 0 0.3rem; margin: 0 0.1rem; border-radius: 4px; background: var(--leve); color: var(--texto); }
   /* os tópicos da questão: uma linha de texto sob o título; editar abre os controles no mesmo lugar */
   .topicos-questao { margin: 0.2rem 0 0.2rem; font-size: 0.85rem; color: var(--suave); }
   .resumo-topicos { margin: 0; text-wrap: pretty; }
@@ -940,7 +852,7 @@
   .tirar:hover { color: var(--texto); background: color-mix(in srgb, var(--texto) 9%, transparent); }
   .acoes-topicos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.1rem; }
   .adicionar { width: min(16rem, 100%); }
-  .voltar-grade { display: none; margin-bottom: 0.8rem; font-size: 0.92rem; }
+  .voltar-grade { display: inline-block; margin-bottom: 0.8rem; font-size: 0.92rem; }
   @media (max-width: 900px) {
     .provas-grade { grid-template-columns: 1fr; gap: 1.5rem; }
     .coluna { overflow: visible; padding-right: 0; }
@@ -949,9 +861,7 @@
     .com-aberta .lista-provas, .com-aberta .barra { display: none; }
     .voltar-grade { display: inline-block; }
     .ia { margin-left: 0; }
-    .situacao { padding-left: 0; border-left: 0; }
-    .atalhos { display: none; }
-  }
+      }
   @media (hover: none), (pointer: coarse) {
     .questao { padding: 0.25rem 0.3rem; min-width: 1.9rem; }
     .opcao { padding: 0.55rem 0 0.4rem; }
