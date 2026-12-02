@@ -129,7 +129,7 @@ test('o começo mostra quantas questões, feitas e para revisar, e abre a próxi
   expect(inicio).toHaveTextContent('1ª unidade')
   expect(inicio).toHaveTextContent('1 questão')
   expect(inicio).toHaveTextContent('1 feita')
-  expect(inicio).toHaveTextContent('Todas feitas.')
+  expect(inicio).toHaveTextContent('Todas feitas e revisadas.')
 
   await userEvent.click(opcao('Todas as unidades'))
   expect(inicio).toHaveTextContent('2 questões')
@@ -263,7 +263,7 @@ test('o começo mostra os tópicos que mais caem e um clique filtra por eles', a
 test('o menu de tópico diz quantas questões cada tópico tem', async () => {
   render(ProvasAntigas, { painel: estadoMateria.painel! })
   await userEvent.click(await screen.findByRole('button', { name: /^Tópico:/ }))
-  expect(screen.getByRole('option', { name: /Produto vetorial/ })).toHaveTextContent('1')
+  expect(screen.getByRole('option', { name: /Produto vetorial/ })).toHaveTextContent('em 1 prova')
 })
 
 test('a questão da prova amplia dentro do app e fecha com Esc', async () => {
@@ -310,4 +310,13 @@ test('com a questão ampliada, 1 2 3 marcam sem fechar', async () => {
   await waitFor(() => expect(within(caixa).getByTitle('Errei')).toHaveAttribute('aria-pressed', 'true'))
   expect(caixa).toBeInTheDocument()
   expect(within(caixa).getByRole('group', { name: 'Marcar' })).toBeInTheDocument()
+})
+
+test('"fora da ementa" vale todos os anos, mesmo com "Só 2025–26" ligado (bate com a contagem do pé)', async () => {
+  respostaProvas = dadosProvas()
+  respostaProvas.provas[1].semestre = '2022.2'
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: /^Só \d{4}/ }))
+  await userEvent.click(screen.getByRole('button', { name: '1 fora da ementa' }))
+  expect(screen.getByRole('region', { name: 'Provas de 2022.2' })).toBeInTheDocument()
 })

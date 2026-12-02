@@ -17,7 +17,7 @@
   type ListaDetalhe = { codigo: string; titulo: string; fonte_id: number | null }
   type QuestaoDetalhe = { id: number; rotulo: string; enunciado_md?: string; pagina_pdf?: number | null; linha?: number }
 
-  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], ehProva = false, abaixoDoTitulo, onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
+  let { uid, lista, questao, marca, secao, resolucao = null, resumo = null, hrefResumo = '', formulas = [], ehProva = false, abaixoDoTitulo, onproximaAFazer, onmarcar, onproxima, onanterior, rotuloProxima = 'Próxima ›' }: {
     uid: string
     lista: ListaDetalhe
     questao: QuestaoDetalhe
@@ -32,6 +32,7 @@
     onmarcar: (questaoId: number, marca: Marca) => void
     onproxima?: () => void
     onanterior?: () => void
+    onproximaAFazer?: () => void   // tecla N (prova antiga): também funciona com a questão ampliada
     rotuloProxima?: string   // no fim da sessão: "Voltar às que faltam ›"
   } = $props()
 
@@ -194,11 +195,12 @@
           bind:this={caixaAmpliada} onkeydown={(e) => {
             if (e.key === 'Escape') { e.stopPropagation(); fecharAmpliada() }
             else if (e.key in TECLA_MARCA && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onmarcar(questao.id, TECLA_MARCA[e.key]) }
+            else if (e.key.toLowerCase() === 'n' && onproximaAFazer) { e.preventDefault(); e.stopPropagation(); onproximaAFazer() }
             else if (e.key === 'ArrowRight' && onproxima) { e.preventDefault(); e.stopPropagation(); onproxima() }
             else if (e.key === 'ArrowLeft' && onanterior) { e.preventDefault(); e.stopPropagation(); onanterior() }
           }}>
           <div class="barra-ampliada">
-            <span class="suave codigo-ampliada">{lista.codigo} #{questao.rotulo}</span>
+            <span class="suave codigo-ampliada"><span class="so-largo">{lista.codigo} </span>#{questao.rotulo}</span>
             <span class="marcas-ampliada" role="group" aria-label="Marcar">
               {#each ['ok', 'err', 'dub'] as const as m (m)}
                 <button type="button" class="marca-ampliada {m}" class:marcada={marca === m} aria-pressed={marca === m}
@@ -369,7 +371,7 @@
   /* a barra fica presa à tela (não à folha): no dobro, "Fechar" continua à vista */
   .barra-ampliada { position: sticky; top: -0.8rem; left: 0; z-index: 1; width: min(62rem, calc(100vw - 1.6rem)); display: flex; align-items: center; gap: 0.9rem;
     padding: 0.5rem 0; background: color-mix(in srgb, var(--fundo) 94%, black); }
-  .barra-ampliada .acao-texto { font-size: 1.05rem; min-width: 2rem; min-height: 2rem; }
+  .barra-ampliada .acao-texto { font-size: 1.05rem; min-width: 2rem; min-height: 2.6rem; }
   .codigo-ampliada { white-space: nowrap; }
   .marcas-ampliada { display: inline-flex; gap: 0.2rem; }
   .marca-ampliada { min-width: 2rem; padding: 0.15rem 0.4rem; border: 0; border-bottom: 1.5px solid transparent; background: none; font: inherit; color: var(--suave); cursor: pointer; }
@@ -390,7 +392,7 @@
     .folha-ampliada img { width: 180vw; }
     .folha-ampliada.dobrada img { width: 300vw; }
     .barra-ampliada { position: fixed; top: 0; left: 0; width: 100vw; padding: 0.5rem 0.8rem; box-sizing: border-box; gap: 0.6rem; }
-    .codigo-ampliada { display: none; }
+    .so-largo { display: none; }
     .ampliada { padding-top: 3.2rem; }
   }
   .origem { margin: 0.4rem 0 0; font-size: 0.85rem; }

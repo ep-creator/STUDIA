@@ -148,6 +148,11 @@
       if (unidadeAnterior !== undefined && unidadeAnterior !== u) {
         topico = null
         if (escopo === 'todas') escopo = 'unidade'
+        if (recentesAutomatico || !soRecentes) {
+          const perto = provaPerto(provaDaUnidade, new Date()) && desdeAno !== null
+          soRecentes = perto
+          recentesAutomatico = perto
+        }
         selecionada = null
       }
       unidadeAnterior = u
@@ -216,7 +221,7 @@
   const ehRecente = (id: number) => desdeAno !== null && Number(semestreDe.get(id)?.slice(0, 4)) >= desdeAno
 
   function noEscopo(q: QuestaoProvaSaida): boolean {
-    if (soRecentes && !ehRecente(q.id)) return false
+    if (soRecentes && (escopo === 'unidade' || escopo === 'todas') && !ehRecente(q.id)) return false
     if (escopo === 'todas') return !q.fora_ementa && q.topicos.length > 0 && (topico === null || q.topicos.some((t) => t.id === topico))
     if (escopo === 'sem') return !q.fora_ementa && q.topicos.length === 0
     if (escopo === 'fora') return q.fora_ementa
@@ -340,11 +345,11 @@
   const topicosDaUnidade = $derived(painel.topicos)
   // por tópico: quantas questões de prova antiga e quantas marcadas ✗/?
   const porTopico = $derived.by(() => {
-    const m = new Map<number, { total: number; revisar: number }>()
+    const m = new Map<number, { provas: Set<number>; revisar: number }>()
     for (const p of dados?.provas ?? []) for (const q of p.questoes) for (const t of q.topicos) {
       if (soRecentes && !ehRecente(q.id)) continue
-      const c = m.get(t.id) ?? { total: 0, revisar: 0 }
-      c.total++
+      const c = m.get(t.id) ?? { provas: new Set<number>(), revisar: 0 }
+      c.provas.add(p.id)
       if (paraRevisar(q.id)) c.revisar++
       m.set(t.id, c)
     }
@@ -352,7 +357,8 @@
   })
   const detalheTopico = (id: number, unidadeTopico?: number) => {
     const c = porTopico.get(id)
-    const base = c ? `${c.total} ${c.total === 1 ? 'questão' : 'questões'}${c.revisar ? ` · ${c.revisar} ✗?` : ''}` : '0 questões'
+    const n = c?.provas.size ?? 0
+    const base = `em ${n} ${n === 1 ? 'prova' : 'provas'}${c?.revisar ? ` · ${c.revisar} para revisar` : ''}`
     return unidadeTopico ? `${unidadeTopico}ª · ${base}` : base
   }
   const opcoesTopico = $derived(
@@ -551,10 +557,6 @@
         {/if}
         <button class="opcao" class:ativa={escopo === 'todas'} aria-pressed={escopo === 'todas'}
           onclick={() => { if (escopo !== 'todas') topico = null; escopo = 'todas'; escopoAutomatico = false }}>Todas as unidades</button>
-        {#if desdeAno !== null && (escopo === 'unidade' || escopo === 'todas')}
-          <button class="opcao" class:ativa={soRecentes} aria-pressed={soRecentes} title="Só as provas dos dois últimos anos"
-            onclick={() => (soRecentes = !soRecentes)}>Só {desdeAno}–{String(desdeAno + 1).slice(2)}</button>
-        {/if}
         {#if escopo === 'sem' || escopo === 'fora'}
           <span class="opcao ativa extra">
             {escopo === 'sem' ? 'Sem tópico' : 'Fora da ementa'}
@@ -581,6 +583,10 @@
         </div>
       {/if}
       <div class="grupo situacao" role="group" aria-label="Situação">
+        {#if desdeAno !== null && (escopo === 'unidade' || escopo === 'todas')}
+          <button class="opcao" class:ativa={soRecentes} aria-pressed={soRecentes} title="Só as provas dos dois últimos anos"
+            onclick={() => { soRecentes = !soRecentes; recentesAutomatico = false }}>Só {desdeAno}–{String(desdeAno + 1).slice(2)}</button>
+        {/if}
         {#each SITUACOES as s (s.valor)}
           <button class="opcao" class:ativa={situacao === s.valor} aria-pressed={situacao === s.valor}
             title={`Tecla ${s.tecla}`} onclick={() => (situacao = situacao === s.valor ? 'todas' : s.valor)}>{s.rotulo}<kbd class="tecla" aria-hidden="true">{s.tecla}</kbd></button>
@@ -766,6 +772,7 @@
             formulas={formulasAtivas}
             ehProva={true}
             abaixoDoTitulo={topicosDaQuestao}
+            onproximaAFazer={() => { const p = proximaAFazer(); if (p !== undefined) selecionada = p }}
             onmarcar={aoMarcar}
             onanterior={ordemVisivel.indexOf(q.id) > 0 ? () => passo(-1) : undefined}
             onproxima={ordemVisivel.indexOf(q.id) < ordemVisivel.length - 1 ? () => passo(1) : undefined}
@@ -775,7 +782,7 @@
           <section class="inicio" aria-label="Por onde começar">
             <h2>{rotuloEscopo}</h2>
             {#if escopo === 'unidade' && topico === null && provaDaUnidade && !provaJaFoi}
-              <p class="quando" class:perto={provaPerto(provaDaUnidade, new Date())}>{textoTopoProva(provaDaUnidade, new Date())}</p>
+              <p class="quando">{textoTopoProva(provaDaUnidade, new Date())}</p>
             {/if}
             {#if contas.total}
               <p class="contas">
@@ -810,15 +817,18 @@
                   <button class="acao-forte" onclick={() => (selecionada = proximaDoEscopo)}>
                     {situacao === 'revisar' ? 'Refazer a próxima ✗ ou ?' : `${contas.feitas ? 'Continuar' : 'Começar'} pela mais recente`}
                   </button>
+                {:else if contas.revisar && situacao !== 'revisar'}
+                  <p class="suave">Todas feitas: falta refazer as que você errou ou ficou em dúvida.</p>
                 {:else}
-                  <p class="suave">{situacao === 'revisar' ? 'Nenhuma ✗ ou ? aqui.' : 'Todas feitas.'}</p>
-                  {#if escopo === 'unidade' && !contas.revisar}<button class="acao-texto" onclick={() => (escopo = 'todas')}>Ver as das outras unidades</button>{/if}
+                  <p class="pronto">{situacao === 'revisar' ? 'Nenhuma ✗ ou ? aqui.' : 'Todas feitas e revisadas.'}</p>
+                  {#if escopo === 'unidade' && soRecentes}<button class="acao-texto" onclick={() => { soRecentes = false; recentesAutomatico = false }}>Ver de todos os anos</button>
+                  {:else if escopo === 'unidade'}<button class="acao-texto" onclick={() => (escopo = 'todas')}>Ver as das outras unidades</button>{/if}
                 {/if}
                 {#if contas.revisar && situacao !== 'revisar'}
-                  <button class="acao-texto" onclick={refazerRevisar}>Refazer as ✗ e ?</button>
+                  <button class={proximaDoEscopo === null ? 'acao-forte' : 'acao-texto'} onclick={refazerRevisar}>Refazer as ✗ e ?</button>
                 {/if}
               </div>
-              <p class="atalhos suave"><kbd>N</kbd> próxima a fazer · na questão: <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>0</kbd> marcar, <kbd>←</kbd><kbd>→</kbd> andar, <kbd>Esc</kbd> volta aqui</p>
+              <p class="atalhos suave"><kbd>N</kbd> próxima a fazer · <kbd>F</kbd> <kbd>R</kbd> filtros</p>
             {:else if escopo === 'unidade' && dados.pendentes_classificacao > 0}
               <p class="suave">As questões ainda não têm tópico. Classifique com IA para ver as desta unidade, ou veja todas em <button class="acao-texto" onclick={() => (escopo = 'sem')}>sem tópico</button>.</p>
             {:else}
@@ -860,7 +870,7 @@
   .menu { border-left: 1px solid var(--fio); padding-left: 2rem; }
   /* um semestre é uma grade: o tipo da prova numa coluna do tamanho do maior código, os números começando juntos */
   /* uma grade só para o índice inteiro: o tipo da prova numa coluna, os números começando juntos em todos os semestres */
-  .indice-grade { display: grid; grid-template-columns: minmax(2.6rem, max-content) minmax(0, 1fr); align-items: first baseline; gap: 0.35rem 0.9rem; }
+  .indice-grade { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: first baseline; gap: 0.35rem 0.9rem; }
   .semestre { display: contents; }
   .semestre h2 { grid-column: 1 / -1; margin: 1rem 0 0.1rem; font-weight: 400; }
   .semestre:first-child h2 { margin-top: 0; }
@@ -888,7 +898,7 @@
   /* o começo: o recorte em título, três números e a próxima */
   .inicio { display: grid; gap: 0.9rem; justify-items: start; max-width: 32rem; }
   .quando { margin: -0.7rem 0 0; font-size: 0.9rem; color: var(--suave); }
-  .quando.perto { color: var(--destaque-texto); }
+  .pronto { margin: 0; font-family: var(--fonte-titulo); font-size: 1.1rem; }
   .inicio h2 { margin: 0; font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.6rem; line-height: 1.2; text-wrap: balance; }
   .contas { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; color: var(--suave); }
   .contas strong { font-family: var(--fonte-titulo); font-weight: 500; font-size: 1.35rem; color: var(--texto); font-variant-numeric: tabular-nums; margin-right: 0.2rem; }
@@ -936,10 +946,12 @@
   }
   @media (hover: none), (pointer: coarse) {
     .questao { padding: 0.25rem 0.3rem; min-width: 1.9rem; }
+    .opcao { padding: 0.55rem 0 0.4rem; }
+    .voltar-grade { padding: 0.5rem 0; }
   }
   /* no celular cada prova cabe numa linha: código mais estreito, números mais juntos */
   @media (max-width: 640px) {
-    .indice-grade { column-gap: 0.6rem; }
+    .indice-grade { grid-template-columns: 4.2rem minmax(0, 1fr); column-gap: 0.6rem; }
     .codigo { max-width: 4.2rem; font-size: 0.98rem; }
     .numeros { gap: 0.2rem 0.35rem; }
   }
