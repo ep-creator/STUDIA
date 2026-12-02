@@ -123,8 +123,9 @@
   // um exercício de uma linha só (uma integral com os limites miúdos) vai a 2,5×, para os limites darem para ler.
   // prova: tocar no recorte abre a questão grande, por cima da página (no celular a folha inteira fica pequena)
   let ampliada = $state(false)
+  let dobrada = $state(false)   // na ampliação: toque alterna entre caber na tela e o dobro
   let caixaAmpliada = $state<HTMLElement>()
-  $effect(() => { void questao.id; ampliada = false })
+  $effect(() => { void questao.id; dobrada = false })
   $effect(() => { if (ampliada) caixaAmpliada?.focus() })
 
   const noTamanho = (e: Event) => {
@@ -184,10 +185,21 @@
       </figure>
       {#if ampliada}
         <div class="ampliada" role="dialog" aria-modal="true" aria-label={`Questão ${lista.codigo} #${questao.rotulo} ampliada`} tabindex="-1"
-          bind:this={caixaAmpliada} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); ampliada = false } }}>
-          <button type="button" class="acao-texto fechar-ampliada" onclick={() => (ampliada = false)}>Fechar (Esc)</button>
-          <div class="folha-ampliada"><img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
-            alt={`Questão ${questao.rotulo} da ${lista.titulo}, ampliada`} /></div>
+          bind:this={caixaAmpliada} onkeydown={(e) => {
+            if (e.key === 'Escape') { e.stopPropagation(); ampliada = false }
+            else if (e.key === 'ArrowRight' && onproxima) { e.preventDefault(); e.stopPropagation(); onproxima() }
+            else if (e.key === 'ArrowLeft' && onanterior) { e.preventDefault(); e.stopPropagation(); onanterior() }
+          }}>
+          <div class="barra-ampliada">
+            <span class="suave">{lista.codigo} #{questao.rotulo}</span>
+            {#if onanterior}<button type="button" class="acao-texto" onclick={onanterior}>‹ Anterior</button>{/if}
+            {#if onproxima}<button type="button" class="acao-texto" onclick={onproxima}>Próxima ›</button>{/if}
+            <button type="button" class="acao-texto fechar-ampliada" onclick={() => (ampliada = false)}>Fechar<kbd class="tecla-esc">Esc</kbd></button>
+          </div>
+          <button type="button" class="folha-ampliada" class:dobrada title={dobrada ? 'Caber na tela' : 'Ampliar mais'} onclick={() => (dobrada = !dobrada)}>
+            {#key questao.id}<img src={`${API_BASE}/api/materias/${encodeURIComponent(uid)}/questoes/${questao.id}/recorte`}
+              alt={`Questão ${questao.rotulo} da ${lista.titulo}, ampliada`} />{/key}
+          </button>
         </div>
       {/if}
     {:else if ehProva && daLista && lista.fonte_id !== null}
@@ -338,12 +350,17 @@
     .recorte.prova { justify-items: stretch; }
     .recorte.prova .papel img { width: 100% !important; max-width: 100%; }
   }
+  /* a questão grande: cabe na largura da tela (sem rolar de lado); um toque dobra, para os detalhes */
   .ampliada { position: fixed; inset: 0; z-index: 60; overflow: auto; padding: 0.8rem; background: color-mix(in srgb, var(--fundo) 94%, black);
-    display: grid; align-content: start; justify-items: start; gap: 0.6rem; outline: none; }
-  .fechar-ampliada { position: sticky; top: 0; left: 0; padding: 0.3rem 0; }
-  .folha-ampliada { padding: 1rem 1.2rem; border-radius: var(--raio); background: #f7f1e6; }
-  .folha-ampliada img { display: block; width: 62rem; max-width: none; height: auto; mix-blend-mode: multiply; }
-  @media (min-width: 1100px) { .folha-ampliada img { width: min(62rem, calc(100vw - 4rem)); } }
+    display: grid; align-content: start; justify-items: center; gap: 0.6rem; outline: none; }
+  .barra-ampliada { position: sticky; top: 0; left: 0; width: min(62rem, 100%); display: flex; align-items: baseline; gap: 1rem; padding: 0.3rem 0; background: inherit; }
+  .fechar-ampliada { margin-left: auto; }
+  .tecla-esc { margin-left: 0.4rem; font: inherit; font-size: 0.72rem; padding: 0 0.3rem; border-radius: 4px; background: var(--leve); }
+  @media (hover: none), (pointer: coarse) { .tecla-esc { display: none; } }
+  .folha-ampliada { width: min(62rem, 100%); padding: 0.8rem 1rem; border: 0; border-radius: var(--raio); background: #f7f1e6; cursor: zoom-in; }
+  .folha-ampliada img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+  .folha-ampliada.dobrada { width: auto; justify-self: start; cursor: zoom-out; }
+  .folha-ampliada.dobrada img { width: 200vw; max-width: 124rem; }
   .origem { margin: 0.4rem 0 0; font-size: 0.85rem; }
   .recorte figcaption { font-size: 0.85rem; }
   .do-livro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; align-items: baseline; margin-top: 0.8rem; font-size: 1rem; }

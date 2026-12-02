@@ -279,3 +279,26 @@ test('a questão da prova amplia dentro do app e fecha com Esc', async () => {
   // o Esc fechou só a ampliação: a questão continua aberta
   expect(screen.getByRole('heading', { level: 2, name: 'EE1 26.1 #1' })).toBeInTheDocument()
 })
+
+test('"Só 2025–26" recorta as provas dos dois últimos anos e desliga no mesmo botão', async () => {
+  respostaProvas = dadosProvas()
+  respostaProvas.provas[1].semestre = '2023.2'
+  render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'Todas as unidades' }))
+  expect(screen.getByRole('region', { name: 'Provas de 2023.2' })).toBeInTheDocument()
+  const recentes = screen.getByRole('button', { name: 'Só 2025–26' })
+  await userEvent.click(recentes)
+  expect(recentes).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('region', { name: 'Provas de 2023.2' })).toBeNull()
+  await userEvent.click(recentes)
+  expect(screen.getByRole('region', { name: 'Provas de 2023.2' })).toBeInTheDocument()
+})
+
+test('trocar de unidade fecha a questão aberta (ela era da outra unidade)', async () => {
+  const { rerender } = render(ProvasAntigas, { painel: estadoMateria.painel! })
+  await userEvent.click(await screen.findByRole('button', { name: 'EE1 26.1 #1, acerto' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'EE1 26.1 #1' })).toBeInTheDocument()
+  await rerender({ painel: { ...estadoMateria.painel!, unidade: 2 } })
+  expect(screen.queryByRole('heading', { level: 2, name: 'EE1 26.1 #1' })).toBeNull()
+  expect(screen.getByRole('region', { name: 'Por onde começar' })).toBeInTheDocument()
+})
